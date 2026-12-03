@@ -31,12 +31,17 @@ which numbers can be trusted. Hand-built sheets go wrong in a few predictable wa
   **not computable, with the reason**, never as 0. With this dataset, channel conversion rate,
   CPA and ROAS are withheld and only **blended** figures (all paid spend against all purchases
   and revenue) are shown, labelled as such.
-- The importer maps the file's columns, rejects bad rows with a reason, treats an identical
+- Pacing needs an expected spend to date. Two methods: a straight line, and weekday weights
+  learned from the channel's previous 8 weeks. A back-test on completed campaigns shows, per
+  channel, whether the weekday method earns its extra complexity.
+- The weekly report compares with the week before or with the trailing 4-week average.
+- The importer previews a file before loading it, maps the file's columns, rejects bad rows with a reason, treats an identical
   re-imported row as a duplicate, refuses a row that would silently overwrite a loaded day with
   different values, and checks that **money in the file = loaded + rejected + duplicate**.
 - Plan rules: one live campaign per account and channel at a time (spend is reported per channel,
-  so overlapping campaigns would both claim it), lowercase unique UTM campaign values, and fixed
-  status transitions.
+  so overlapping campaigns would both claim it), lowercase unique UTM campaign values, fixed
+  status transitions, and edits limited by status (a live campaign's budget cannot drop below
+  its spend), each logged with who, when and why.
 - Demo budgets are **illustrative**: each month's budget is the previous 28 days' average daily
   spend times the days in the month. They are labelled that way everywhere. They are not real plans.
 
@@ -69,16 +74,16 @@ flowchart LR
 |---|---|
 | `scripts/fetch_data.py` | download the figshare files, verify md5, cut the committed sample |
 | `desk/conjura.py` | turn the dataset's wide rows into channel rows and business outcome rows |
-| `desk/importer.py` | read CSV/.xlsx, map columns, validate, detect duplicates and overlaps, reconcile, keep rejected rows |
+| `desk/importer.py` | read CSV/.xlsx, map columns, validate, detect duplicates and overlaps, reconcile, preview, undo |
 | `desk/metrics.py` | metric definitions, ratio-of-sums arithmetic, reasons for withheld metrics |
-| `desk/plan.py` | campaigns, validation, status transitions, the illustrative demo plan |
+| `desk/plan.py` | campaigns, validation, status transitions, edits with a change log, the illustrative demo plan |
 | `desk/spread.py` | how a budget is expected to be spent over its days: straight line or weekday-weighted |
 | `desk/pacing.py` | spend vs budget per campaign, channel and ISO week; partial weeks |
 | `desk/backtest.py` | replays completed campaigns to compare the two spread methods per channel |
 | `desk/analytics.py` | channel x week metric tables, blended figures, withheld share, ratio gap |
 | `desk/funnel.py` | impressions -> clicks -> visits -> purchases at the level the data supports |
 | `desk/utm.py` | UTM builder and checker tied to planned campaigns |
-| `desk/report.py` | weekly report, plain-English explanations, CSV and .xlsx export |
+| `desk/report.py` | weekly report against the week before or a 4-week average, plain-English explanations, CSV and .xlsx export |
 | `desk/api.py`, `desk/static/` | FastAPI endpoints and the dashboard page |
 | `bench/measure.py` | the measurement program behind every number below |
 
@@ -143,6 +148,8 @@ within the month, such as the November ramp-up. On no channel did it cut false a
 everywhere. The other finding is that about half of mid-month days look off-pace even when the
 month lands on budget, so a single day's pace flag is weak evidence; the weekly view is safer.
 
+![Campaign edit form with its change log, and the back-test table comparing the two budget spread methods per channel](docs/plan-and-pacing.png)
+
 **Timing** (median of repeated runs, Python 3.12 on an Apple Silicon Mac; varies by machine):
 
 | what | median |
@@ -152,7 +159,7 @@ month lands on budget, so a single day's pace flag is weak evidence; the weekly 
 | `GET /api/dashboard`, one channel and week | 9.7 ms |
 | `GET /api/report.xlsx` | 16.2 ms |
 
-Tests: `python -m pytest` runs 95 tests, including hand-calculated metric, pacing and report
+Tests: `python -m pytest` runs 108 tests, including hand-calculated metric, pacing and report
 values with the working written in comments.
 
 ## How to run
@@ -168,10 +175,11 @@ Then open http://127.0.0.1:8000/. The first start creates `desk.sqlite3` and loa
 and the illustrative plan (`--reset` starts again, `--port` changes the port).
 
 On the page: pick an account, channel, week and budget spread method (clicking a channel bar or
-a week also filters); compare the two spread methods in the back-test table;
-upload `data/sample/messy_meta_export.csv` in the import panel to see the reconciliation and
-download the rejected rows; build a UTM link for a planned campaign; download the weekly report
-as CSV or .xlsx.
+a week also filters); compare the two spread methods in the back-test table; edit a campaign
+(the allowed fields depend on its status) and read its change log; preview and then import
+`data/sample/messy_meta_export.csv` to see the reconciliation, download the rejected rows, and
+undo the import from the history table; build a UTM link for a planned campaign; download the
+weekly report, compared with the week before or the 4-week average, as CSV or .xlsx.
 
 Other commands:
 
@@ -199,7 +207,8 @@ Other commands:
   is where most of the pacing error in the back-test comes from.
 - Dates must be ISO (YYYY-MM-DD), real spreadsheet dates, or a day-first/month-first format
   chosen on upload; ambiguous dates are rejected rather than guessed.
-- Single-user local tool: one SQLite file, no login, uploads capped at 5 MB.
+- Single-user local tool: one SQLite file, no login, uploads capped at 5 MB. The change log's
+  "changed by" is whatever name is typed; nothing verifies it.
 
 ## How this was built
 

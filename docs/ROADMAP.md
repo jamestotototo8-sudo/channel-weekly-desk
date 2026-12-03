@@ -24,16 +24,25 @@ status rules; pacing by campaign, channel and ISO week; channel x week analytics
 figures, funnel; UTM builder and checker; weekly report with CSV/.xlsx export; FastAPI
 endpoints and the dashboard page; measurement program; CI.
 
+## Done in session 2 (2026-12-03)
+
+- Second pacing method: weekday-weighted budget spread from 8 weeks of history, with a fallback
+  to the straight line when history is thin; a back-test on completed campaigns compares the two
+  per channel (it found no channel where the weekday method clearly helps on this data).
+- Campaign editing with status-dependent field rules and a who/when/why change log.
+- Import preview (dry run) and an import history panel with undo.
+- Weekly report compared with the week before or the trailing 4-week average.
+
 ## Next sessions
 
-1. **Campaign editing**: edit budget and dates of draft/planned campaigns (same validation),
-   with a change log of who changed what.
-2. **Import history panel**: list imports on the page, preview the first rows and the column
-   mapping before committing, and undo an import from the UI (the API already has DELETE).
+1. **Within-month pacing profile**: the back-test shows most false alarms come from spend that
+   ramps up or down inside the month (November especially), not from weekdays. Try a profile
+   from the same month last year where the data has one, and compare it in the same back-test.
+2. **Pace flags by week instead of by day**: measure how many false alarms a weekly check with
+   the same +-10% band raises, against the daily check.
 3. **Per-channel conversions path on real data**: find a public export with platform-reported
    conversions (and its licence) to exercise channel CPA/ROAS beyond the synthetic tests.
-4. **Report choices**: pick the comparison week, add a 4-week trend column, and a printable HTML view.
-5. **Pacing profile**: optional weekday weights for budget spreading, compared against straight-line.
-6. **Accessibility**: table view toggle for every chart, keyboard filters, dark mode validated
+4. **Printable HTML view of the weekly report.**
+5. **Accessibility**: table view toggle for every chart, keyboard filters, dark mode validated
    against the dark surface.
-7. **Silence the Starlette TestClient deprecation** (httpx -> httpx2) once the pinned versions allow it.
+6. **Silence the Starlette TestClient deprecation** (httpx -> httpx2) once the pinned versions allow it.

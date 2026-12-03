@@ -165,6 +165,13 @@ partial; each full week gets 700; 300 + 4 x 700 = 3,100.
 5. **Reconcile**: money in the file = loaded + rejected + duplicate. If that does not hold, the
    import is wrong. The rejected rows can be downloaded as a CSV with their reasons.
 
+6. **Preview first**: "Preview" runs every step above but writes nothing, and shows the counts,
+   the reconciliation and the first 10 rows as they would be loaded, so a wrong column mapping
+   is caught before it touches the numbers.
+7. **Undo**: every loaded row remembers which import brought it. Undoing an import removes
+   exactly those rows (test: load 175.50, then 9.99, undo the second, 175.50 remains). This is
+   how a restated day is replaced: undo the old import, load the new file.
+
 Example (`tests/test_importer.py`): a file with spends 100, 10, 20, -5, 7.25, 3, "abc" and 4 loads
 one row (100) and rejects the rest; readable money 139.25 = 100 loaded + 39.25 rejected, and
 1 cell ("abc") could not be read.
@@ -206,7 +213,7 @@ names, a parameter used twice, or UTM values placed after the `#`, where analyti
 
 ## 7. The weekly report
 
-For one ISO week and the week before, per channel: spend, change, weekly budget, % of budget,
+For one ISO week and a comparison period, per channel: spend, change, weekly budget, % of budget,
 impressions, clicks, CTR and its change, CPC, CPM, and conversion rate, CPA and ROAS (or "not
 computable: reason"). Then the blended figures, and one sentence per finding, for example:
 
@@ -215,6 +222,22 @@ computable: reason"). Then the blended figures, and one sentence per finding, fo
 - If a channel has missing days, the report says so and does not compare it with budget,
   because missing data would look like under-spend, and it warns that the blended figures look
   better than they are.
+
+**Two comparisons** (selector on the page, `compare=` in the API):
+
+- **The week before**: quick, and what most weekly meetings use. Its weakness: one unusual week
+  (a sale, a holiday, a missing export) makes the following week's change look large too.
+- **The average of the 4 weeks before**: totals (spend, purchases, revenue) are divided by the
+  number of those weeks that have data; ratios (CTR, CPA, ROAS) are ratios of the 4-week sums,
+  never an average of 4 weekly ratios. Steadier, so a 20% move means more, but slower to show a
+  real turn. Use it when weekly numbers are noisy or a holiday sits in the week before.
+
+Worked example (`tests/test_report.py`): spend of 560, 630, 700 and 770 in the four weeks before,
+840 this week. Against the week before: 840 / 770 - 1 = **+9.1%**. Against the 4-week average:
+(560 + 630 + 700 + 770) / 4 = 665, and 840 / 665 - 1 = **+26.3%**. Revenue is 2,100 every week, so
+blended ROAS over the 4 weeks is 8,400 / 2,660 = 3.16, against 2,100 / 840 = 2.50 now: **-20.8%**.
+Spend has been climbing for a month, which the week-on-week figure hides. If only one of the four
+weeks has data, the average is that one week and the row says "comparison has data for 7 of 28 days".
 
 The CSV and .xlsx contain the same numbers as the page. Text that starts with `=`, `+`, `-` or
 `@` gets a leading `'` so a spreadsheet does not run it as a formula (a campaign named
