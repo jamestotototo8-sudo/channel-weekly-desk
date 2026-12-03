@@ -35,9 +35,14 @@ function chart(id) {
 window.addEventListener("resize", () => Object.values(charts).forEach((c) => c.resize()));
 
 // The table under a chart: one row per category, one column per series, same numbers as the chart.
-function chartTable(id, firstHead, labels, cols) {
-  $(`${id}-table`).innerHTML = `<tr><th class="text">${esc(firstHead)}</th>${cols.map((c) => `<th>${esc(c.head)}</th>`).join("")}</tr>` +
-    labels.map((l, i) => `<tr><td class="text">${esc(l)}</td>${cols.map((c) => `<td>${esc(c.values[i] ?? c.missing ?? "")}</td>`).join("")}</tr>`).join("");
+// The table under a chart. With `pick`, each row label is a button doing what clicking the chart does,
+// so the filter works from the keyboard too.
+function chartTable(id, firstHead, labels, cols, pick) {
+  const label = (l) => (pick ? `<button type="button" class="link pick" title="Filter to ${esc(l)}">${esc(l)}</button>` : esc(l));
+  const table = $(`${id}-table`);
+  table.innerHTML = `<tr><th class="text">${esc(firstHead)}</th>${cols.map((c) => `<th>${esc(c.head)}</th>`).join("")}</tr>` +
+    labels.map((l, i) => `<tr><td class="text">${label(l)}</td>${cols.map((c) => `<td>${esc(c.values[i] ?? c.missing ?? "")}</td>`).join("")}</tr>`).join("");
+  if (pick) table.querySelectorAll("button.pick").forEach((b, i) => (b.onclick = () => pick(labels[i])));
 }
 
 const AXIS = {
@@ -157,9 +162,9 @@ function renderBudget(d) {
     { head: "Budget to date (illustrative)", values: rows.map((r) => money(r.expected_to_date)) },
     { head: "Spend", values: rows.map((r) => money(r.spend)) },
     { head: "Pace", values: rows.map((r) => (r.pace_pct == null ? null : `${r.pace_pct}%`)), missing: "no budget to date" },
-    { head: "Flag", values: rows.map((r) => r.flag) }]);
+    { head: "Flag", values: rows.map((r) => r.flag) }], pickChannel);
   chart("chart-budget").off("click");
-  chart("chart-budget").on("click", (p) => { state.channel = names[p.dataIndex]; refresh(); });
+  chart("chart-budget").on("click", (p) => pickChannel(names[p.dataIndex]));
   const flagged = (flag) => rows.filter((r) => r.flag === flag)
     .map((r) => `${r.channel} (${r.pace_pct}%, band +-${r.band_pct}%)`);
   const [over, under, overBudget] = [flagged("ahead of plan"), flagged("behind plan"), flagged("over budget")];
@@ -169,7 +174,8 @@ function renderBudget(d) {
     (over.length ? `Ahead of plan: ${over.join(", ")}. ` : "") +
     (under.length ? `Behind plan: ${under.join(", ")}. ` : "") +
     (overBudget.length ? `Over the whole budget: ${overBudget.join(", ")}. ` : "") +
-    "Missing data days count as no spend, so check the campaign table flags. Click a bar to filter by channel."
+    "Missing data days count as no spend, so check the campaign table flags. Click a bar, or a channel in the " +
+    "table below, to filter by channel."
     : "No live campaigns on this account, so there is no budget to date to compare with.");
 }
 
@@ -209,11 +215,23 @@ function renderWeeklyBudget(d) {
   chartTable("chart-weekly-budget", "Week", weeks, [
     { head: "Weekly budget (illustrative)", values: weeks.map((w) => money(byWeek[w].budget)) },
     { head: "Spend", values: weeks.map((w) => (byWeek[w].dataDays ? money(byWeek[w].spend) : null)), missing: "no data" },
-    { head: "Notes", values: weeks.map((w) => byWeek[w].notes.join("; ")) }]);
+    { head: "Notes", values: weeks.map((w) => byWeek[w].notes.join("; ")) }], (w) => pickWeek(d, w));
   $("explain-weekly-budget").textContent = `Weekly budget = the part of each campaign's budget expected in that week. ` +
-    SPREAD_TEXT[state.method] + "Hollow points are partial weeks (missing data days or a campaign covering part of the week). Click a week to filter.";
+    SPREAD_TEXT[state.method] + "Hollow points are partial weeks (missing data days or a campaign covering part of the week). Click a week, " +
+    "or a week in the table below, to filter.";
   chart("chart-weekly-budget").off("click");
-  chart("chart-weekly-budget").on("click", (p) => { if (d.weeks.includes(weeks[p.dataIndex])) { state.week = weeks[p.dataIndex]; refresh(); } });
+  chart("chart-weekly-budget").on("click", (p) => pickWeek(d, weeks[p.dataIndex]));
+}
+
+function pickChannel(channel) {
+  state.channel = channel;
+  refresh();
+}
+
+function pickWeek(d, week) {
+  if (!d.weeks.includes(week)) return;  // a planned week with no data yet
+  state.week = week;
+  refresh();
 }
 
 function renderLines(id, d, metric, fmtTip, fmtAxis) {

@@ -226,8 +226,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 Then open http://127.0.0.1:8000/. The first start creates `desk.sqlite3` and loads the sample
 and the illustrative plan (`--reset` starts again, `--port` changes the port).
 
-On the page: pick an account, channel, week, budget spread method (straight line, weekday-weighted or same days last year) and pace band (clicking a channel bar or
-a week also filters); open "Numbers behind the chart" under any chart to read its values as a table; compare the spread methods in the back-test table; edit a campaign
+On the page: pick an account, channel, week, budget spread method (straight line, weekday-weighted or same days last year) and pace band (clicking a channel bar or a week, or its row in the table under the chart,
+also filters, from the keyboard too); open "Numbers behind the chart" under any chart to read its values as a table; compare the spread methods in the back-test table; edit a campaign
 (the allowed fields depend on its status) and read its change log; preview and then import
 `data/sample/messy_meta_export.csv` to see the reconciliation, download the rejected rows, and
 undo the import from the history table; build a UTM link for a planned campaign; download the
