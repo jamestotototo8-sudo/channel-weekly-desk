@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# full download from figshare (36 MB); only the cut sample in data/sample is committed
+data/raw/
+# local SQLite database and generated exports
+*.sqlite3
+out/
