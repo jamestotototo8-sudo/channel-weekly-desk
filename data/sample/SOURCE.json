@@ -1,0 +1,46 @@
+{
+  "title": "Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce Brands",
+  "doi": "10.6084/m9.figshare.25314841.v3",
+  "licence": "CC BY 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+  "published": "2024-06-03T13:30:51Z",
+  "files": {
+    "conjura_mmm_data_dictionary.xlsx": {
+      "download_url": "https://ndownloader.figshare.com/files/44743624",
+      "md5": "ecd7c98931b41fd87c0aa36f7c498f48",
+      "sha256": "353de0f842b2eb5a15d694ba411080583463ddc72bd6c0559a49b5dbd2270362",
+      "bytes": 19099
+    },
+    "conjura_mmm_data.csv": {
+      "download_url": "https://ndownloader.figshare.com/files/46779652",
+      "md5": "84fc8f323644b2a5fc21d0cd1a4af985",
+      "sha256": "a5d117718d224e8d3b55fbd0a92c58ce9d68c3286574f73ccb892fa426bd2378",
+      "bytes": 36690121
+    }
+  },
+  "source_page": "https://figshare.com/articles/dataset/25314841",
+  "api_record": "https://api.figshare.com/v2/articles/25314841",
+  "retrieved": "2026-12-03",
+  "sample_series": [
+    "ac9965a4cc73306fa9e4fcc0ac581eb5",
+    "3340d86d751fe8213235565e69512aa2",
+    "cea862c0fa5df8b9977ed673946a1cd7"
+  ],
+  "sample_weeks": 26,
+  "sample_rows": 546,
+  "sample_sha256": "a2f640de604f581b69b79b32be7735bc45c6df37b24e189acf1946db60a416a4",
+  "accounts": {
+    "brand-ac9965a4": {
+      "label": "brand-ac9965a4 (Food & Drink, All Territories, USD)",
+      "currency": "USD"
+    },
+    "brand-3340d86d": {
+      "label": "brand-3340d86d (Beauty & Fitness, All Territories, USD)",
+      "currency": "USD"
+    },
+    "brand-cea862c0": {
+      "label": "brand-cea862c0 (Apparel, All Territories, GBP)",
+      "currency": "GBP"
+    }
+  }
+}
