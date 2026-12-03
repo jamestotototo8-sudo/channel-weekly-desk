@@ -60,7 +60,8 @@ async function init() {
   $("campaign-form").onsubmit = addCampaign;
   $("edit-form").onsubmit = saveEdit;
   $("edit-campaign").onchange = () => fillEdit(Number($("edit-campaign").value));
-  $("import-form").onsubmit = importFile;
+  $("import-form").onsubmit = (ev) => { ev.preventDefault(); importFile(false); };
+  $("import-preview").onclick = () => importFile(true);
   $("utm-form").onsubmit = buildUtm;
   $("utm-check").onsubmit = checkUtm;
   await refresh();
@@ -75,11 +76,12 @@ async function refresh() {
   const rq = new URLSearchParams(acc);
   if (state.week) rq.set("week", state.week);
   try {
-    const [data, campaigns, report, methods] = await Promise.all([
+    const [data, campaigns, report, methods, imports] = await Promise.all([
       api(`/api/dashboard?${q}`),
       api(`/api/campaigns?${acc}`),
       api(`/api/report?${rq}`),
       api(`/api/pacing-methods?account=${encodeURIComponent(state.account)}`),
+      api("/api/imports"),
     ]);
     state.data = data;
     state.currency = data.account.currency;
@@ -97,6 +99,7 @@ async function refresh() {
     renderCampaigns(campaigns);
     renderReport(report);
     renderMethods(methods);
+    renderImports(imports);
     $("status").textContent = "";
   } catch (e) {
     $("status").innerHTML = `<span class="error">${esc(e.message)}</span>`;
@@ -387,24 +390,51 @@ async function saveEdit(ev) {
   } catch (e) { $("campaign-msg").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
 }
 
-async function importFile(ev) {
-  ev.preventDefault();
-  const fd = new FormData(ev.target);
+async function importFile(preview) {
+  const form = $("import-form");
+  if (!form.file.files.length) { $("import-result").innerHTML = `<p class="error">Choose a CSV or .xlsx file first.</p>`; return; }
+  const fd = new FormData(form);
   fd.set("account", state.account);
+  fd.set("preview", preview ? "true" : "false");
   try {
     const r = await api("/api/import", { method: "POST", body: fd });
     const reasons = Object.entries(r.reasons).map(([k, v]) => `<tr><td class="text">${esc(k)}</td><td>${v}</td></tr>`).join("");
+    const cols = r.preview.length ? Object.keys(r.preview[0]) : [];
+    const sample = cols.length
+      ? `<p>First ${r.preview.length} accepted row(s) as they ${preview ? "would be" : "were"} loaded:</p><div class="table-wrap"><table>` +
+        `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>` +
+        r.preview.map((row) => `<tr>${cols.map((c) => `<td>${esc(row[c] ?? "")}</td>`).join("")}</tr>`).join("") + "</table></div>"
+      : "";
     $("import-result").innerHTML =
+      `<p><b>${preview ? "Preview only: nothing was loaded." : `Loaded as import #${r.import_id}.`}</b></p>` +
       `<table><tr><th>Rows read</th><th>Accepted</th><th>Rejected</th><th>Duplicates</th></tr>` +
       `<tr><td>${r.rows_read}</td><td>${r.accepted}</td><td>${r.rejected}</td><td>${r.duplicates}</td></tr></table>` +
-      `<p>Money in file ${num(r.source_money, 2)} = loaded ${num(r.loaded_money, 2)} + rejected ${num(r.rejected_money, 2)}` +
+      `<p>Money in file ${num(r.source_money, 2)} = ${preview ? "would load" : "loaded"} ${num(r.loaded_money, 2)} + rejected ${num(r.rejected_money, 2)}` +
       ` + duplicate ${num(r.duplicate_money, 2)}: <b>${r.reconciles ? "reconciles" : "does NOT reconcile"}</b>` +
       (r.unparsed_money ? ` (${r.unparsed_money} money cell(s) could not be read)` : "") + `.</p>` +
       (reasons ? `<table><tr><th class="text">Rejected because</th><th>Rows</th></tr>${reasons}</table>` : "") +
-      (r.rejected ? `<p><a href="/api/imports/${r.import_id}/rejected.csv">Download rejected rows with reasons</a></p>` : "") +
-      `<p class="muted">Columns used: ${esc(Object.entries(r.columns).map(([k, v]) => `${k} = "${v}"`).join(", "))}</p>`;
-    refresh();
+      (r.rejected && !preview ? `<p><a href="/api/imports/${r.import_id}/rejected.csv">Download rejected rows with reasons</a></p>` : "") +
+      `<p class="muted">Columns used: ${esc(Object.entries(r.columns).map(([k, v]) => `${k} = "${v}"`).join(", "))}</p>` + sample;
+    if (!preview) refresh();
   } catch (e) { $("import-result").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+}
+
+function renderImports(rows) {
+  const head = ["#", "File", "Kind", "When", "Read", "Accepted", "Rejected", "Duplicates", "Loaded money", ""];
+  $("import-history").innerHTML = `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
+    rows.slice().reverse().map((r) =>
+      `<tr><td>${r.id}</td><td class="text">${esc(r.filename)}</td><td class="text">${esc(r.kind)}</td>` +
+      `<td class="text">${esc(r.created_at)}</td><td>${r.rows_read}</td><td>${r.accepted}</td><td>${r.rejected}` +
+      (r.rejected ? ` <a href="/api/imports/${r.id}/rejected.csv">rows</a>` : "") + `</td><td>${r.duplicates}</td>` +
+      `<td>${num(r.loaded_money, 2)}</td><td><button type="button" class="link undo" data-id="${r.id}" data-n="${r.accepted}">undo</button></td></tr>`).join("");
+  document.querySelectorAll("button.undo").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Remove the ${b.dataset.n} row(s) loaded by import #${b.dataset.id}?`)) return;
+    try {
+      const r = await api(`/api/imports/${b.dataset.id}`, { method: "DELETE" });
+      $("import-result").innerHTML = `<p>Import #${b.dataset.id} undone: ${r.removed_rows} row(s) removed.</p>`;
+      refresh();
+    } catch (e) { $("import-result").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+  }));
 }
 
 async function buildUtm(ev) {

@@ -92,6 +92,9 @@ class RowError(ValueError):
         self.code = code
 
 
+PREVIEW_ROWS = 10  # accepted rows shown by a dry run
+
+
 def norm(text: str) -> str:
     """'Amount spent (USD)' -> 'amount spent usd'."""
     return re.sub(r"[^a-z0-9.]+", " ", str(text).lower()).replace(".", " ").strip()
@@ -237,6 +240,7 @@ class ImportResult:
     reasons: dict[str, int] = field(default_factory=dict)
     rejects: list[dict] = field(default_factory=list)
     columns: dict[str, str] = field(default_factory=dict)
+    preview: list[dict] = field(default_factory=list)  # first accepted rows, as they would be loaded
 
     @property
     def reconciles(self) -> bool:
@@ -315,7 +319,10 @@ def _money_cell(cells: list[str], cols: dict[str, int], money: str) -> float | N
 
 def import_file(conn: sqlite3.Connection, filename: str, data: bytes, kind: str = "channel", *,
                 account: str | None = None, channel: str | None = None, currency: str | None = None,
-                mapping: dict[str, str] | None = None, date_format: str = "auto") -> ImportResult:
+                mapping: dict[str, str] | None = None, date_format: str = "auto",
+                dry_run: bool = False) -> ImportResult:
+    """Validate, deduplicate and load a file. With dry_run=True nothing is written: the result
+    shows what an import would do (counts, reconciliation, the first rows as mapped)."""
     if kind not in KINDS:
         raise ImportError_(f"unknown import kind '{kind}'")
     if date_format not in DATE_FORMATS:
@@ -388,6 +395,9 @@ def import_file(conn: sqlite3.Connection, filename: str, data: bytes, kind: str 
     res.loaded_money = sum(r[money] for r in accepted)
     for attr in ("source_money", "loaded_money", "rejected_money", "duplicate_money"):
         setattr(res, attr, round(getattr(res, attr), 2))
+    res.preview = [{c: r.get(c) for c in spec["columns"]} for r in accepted[:PREVIEW_ROWS]]
+    if dry_run:
+        return res
 
     with conn:
         cur = conn.execute(

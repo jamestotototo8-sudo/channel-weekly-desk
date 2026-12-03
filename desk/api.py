@@ -178,7 +178,7 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
     @app.post("/api/import")
     async def upload(file: UploadFile = File(...), kind: str = Form("channel"), account: str = Form(...),
                      channel: str = Form(""), currency: str = Form(""), date_format: str = Form("auto"),
-                     mapping: str = Form("")):
+                     mapping: str = Form(""), preview: bool = Form(False)):
         data = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "file is larger than 5 MB; split it by month")
@@ -195,7 +195,7 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             try:
                 res = importer.import_file(conn, file.filename or "upload.csv", data, kind, account=account,
                                            channel=channel or None, currency=currency or None,
-                                           mapping=mapping_dict, date_format=date_format)
+                                           mapping=mapping_dict, date_format=date_format, dry_run=preview)
             except importer.ImportError_ as exc:
                 raise HTTPException(400, str(exc)) from None
             return res.as_dict()

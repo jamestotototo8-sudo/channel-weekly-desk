@@ -45,3 +45,4 @@ code, .url { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-
 .report-lines li { margin-bottom: 4px; }
 footer { padding: 8px 24px 24px; font-size: 12px; }
 button.link { padding: 0 4px; background: none; border: none; color: var(--accent); text-decoration: underline; font-size: 0.9em; }
+h3 { font-size: 14px; margin: 18px 0 6px; }

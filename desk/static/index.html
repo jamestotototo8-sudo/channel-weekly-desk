@@ -119,10 +119,15 @@
         <label>Currency if not in file <input name="currency" placeholder="e.g. USD"></label>
         <label>Date format <select name="date_format" id="import-date-format"></select></label>
         <label>Column mapping (JSON, optional) <input name="mapping" placeholder='{"spend": "Cost"}'></label>
+        <button type="button" id="import-preview">Preview (loads nothing)</button>
         <button type="submit">Import</button>
       </form>
       <p class="muted">Try <code>data/sample/messy_meta_export.csv</code>: real rows for the Meta week the demo holds back, with errors added.</p>
       <div id="import-result"></div>
+      <h3>Import history</h3>
+      <div class="table-wrap"><table id="import-history"></table></div>
+      <p class="muted">Undo removes every row that import loaded. Use it when a platform restates a day: undo the old
+        import, then load the new file.</p>
     </div>
     <div class="card">
       <h2>UTM link builder</h2>

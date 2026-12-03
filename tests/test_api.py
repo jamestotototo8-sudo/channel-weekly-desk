@@ -177,3 +177,17 @@ def test_completed_demo_campaign_is_read_only(client):
     done = next(c for c in client.get("/api/campaigns", params={"account": ACC}).json() if c["status"] == "completed")
     r = client.patch(f"/api/campaigns/{done['campaign_id']}", json={"changes": {"budget": 1}, "changed_by": "C"})
     assert r.status_code == 422 and "nothing (final status)" in r.json()["error"]
+
+
+def test_preview_loads_nothing_and_undo_removes_an_import(client):
+    before = client.get("/api/imports").json()
+    files = {"file": ("x.csv", b"date,channel,spend,impressions,clicks,currency\n2030-01-01,tiktok,7.00,70,7,USD\n",
+                      "text/csv")}
+    pre = client.post("/api/import", data={"account": ACC, "preview": "true"}, files=files).json()
+    assert pre["import_id"] is None and pre["accepted"] == 1 and pre["preview"][0]["spend"] == 7.0
+    assert client.get("/api/imports").json() == before
+    done = client.post("/api/import", data={"account": ACC}, files=files).json()
+    assert done["import_id"] is not None
+    assert client.delete(f"/api/imports/{done['import_id']}").json() == {"removed_rows": 1}
+    assert client.get("/api/imports").json() == before
+    assert client.delete(f"/api/imports/{done['import_id']}").status_code == 404

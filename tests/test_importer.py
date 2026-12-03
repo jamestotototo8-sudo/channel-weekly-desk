@@ -27,6 +27,30 @@ def test_good_file_loads_and_reconciles(conn):
     assert r.reconciles
 
 
+def test_dry_run_reports_the_same_counts_and_writes_nothing(conn):
+    pre = importer.import_file(conn, "good.csv", GOOD, account="acme", dry_run=True)
+    assert pre.import_id is None and total_spend(conn) == 0
+    assert importer.list_imports(conn) == []
+    assert (pre.accepted, pre.loaded_money) == (3, 175.5)
+    assert pre.preview[0] == {"account": "acme", "date": "2024-01-01", "channel": "google_pmax", "spend": 100.0,
+                              "impressions": 10000, "clicks": 200, "conversions": None, "conversion_value": None}
+    real = importer.import_file(conn, "good.csv", GOOD, account="acme")
+    assert (real.accepted, real.loaded_money, real.preview) == (pre.accepted, pre.loaded_money, pre.preview)
+
+
+def test_undo_removes_exactly_the_rows_an_import_loaded(conn):
+    first = importer.import_file(conn, "good.csv", GOOD, account="acme")
+    second = importer.import_file(conn, "more.csv", b"date,channel,spend,impressions,clicks,currency\n"
+                                                    b"2024-01-03,google_pmax,9.99,100,1,USD\n", account="acme")
+    assert total_spend(conn) == 185.49
+    assert importer.delete_import(conn, second.import_id) == 1
+    assert total_spend(conn) == 175.5  # 185.49 - 9.99
+    assert [i["id"] for i in importer.list_imports(conn)] == [first.import_id]
+    # after undo the same file loads again instead of counting as duplicates
+    assert importer.import_file(conn, "more.csv", b"date,channel,spend,impressions,clicks,currency\n"
+                                                  b"2024-01-03,google_pmax,9.99,100,1,USD\n", account="acme").accepted == 1
+
+
 def test_reimporting_the_same_file_adds_no_spend(conn):
     importer.import_file(conn, "good.csv", GOOD, account="acme")
     r = importer.import_file(conn, "good.csv", GOOD, account="acme")
