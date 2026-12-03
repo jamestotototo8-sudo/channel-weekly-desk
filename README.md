@@ -54,12 +54,14 @@ flowchart LR
     P[desk/plan.py<br>campaigns, status rules] --> DB
     DB --> M[desk/metrics.py<br>ratio of sums +<br>data requirements]
     M --> A[desk/analytics.py<br>channel x week tables]
-    DB --> PA[desk/pacing.py<br>spend vs budget, ISO weeks]
+    DB --> SP[desk/spread.py<br>straight line or<br>weekday weights]
+    SP --> PA[desk/pacing.py<br>spend vs budget, ISO weeks]
+    SP --> BT[desk/backtest.py<br>compare spread methods]
     A --> FU[desk/funnel.py]
     A --> R[desk/report.py<br>weekly report, CSV, .xlsx]
     PA --> R
     DB --> UT[desk/utm.py<br>link builder + checker]
-    A & PA & FU & R & UT --> API[desk/api.py<br>FastAPI]
+    A & PA & BT & FU & R & UT --> API[desk/api.py<br>FastAPI]
     API --> PG[desk/static<br>one page, plain JS,<br>vendored ECharts]
 ```
 
@@ -70,7 +72,9 @@ flowchart LR
 | `desk/importer.py` | read CSV/.xlsx, map columns, validate, detect duplicates and overlaps, reconcile, keep rejected rows |
 | `desk/metrics.py` | metric definitions, ratio-of-sums arithmetic, reasons for withheld metrics |
 | `desk/plan.py` | campaigns, validation, status transitions, the illustrative demo plan |
+| `desk/spread.py` | how a budget is expected to be spent over its days: straight line or weekday-weighted |
 | `desk/pacing.py` | spend vs budget per campaign, channel and ISO week; partial weeks |
+| `desk/backtest.py` | replays completed campaigns to compare the two spread methods per channel |
 | `desk/analytics.py` | channel x week metric tables, blended figures, withheld share, ratio gap |
 | `desk/funnel.py` | impressions -> clicks -> visits -> purchases at the level the data supports |
 | `desk/utm.py` | UTM builder and checker tied to planned campaigns |
@@ -118,16 +122,37 @@ cells for all three brands (200, 187 and 124 cells), with the reason "conversion
 recorded for the whole business, not per channel". CTR, CPC and CPM are withheld only where a
 channel had no impressions or no clicks that week (for example 6 of 187 CPC cells for brand-ac9965a4).
 
+**Budget spread: straight line vs weekday-weighted.** Each completed illustrative monthly
+campaign is replayed with its budget set to what it really spent, so a perfect spread would
+never flag it. From day 7 on, a "false alarm" is a day whose pace falls outside +-10% of the
+expected spend to date.
+
+| account | method | campaign-days judged | mean error (pp) | false-alarm days |
+|---|---|---|---|---|
+| brand-3340d86d | straight line | 735 | 7.33 | 370 (50.3%) |
+| brand-3340d86d | weekday-weighted | 735 | 7.33 | 364 (49.5%) |
+| brand-ac9965a4 | straight line | 637 | 6.78 | 283 (44.4%) |
+| brand-ac9965a4 | weekday-weighted | 637 | 6.75 | 288 (45.2%) |
+| brand-cea862c0 | straight line | 369 | 11.91 | 190 (51.5%) |
+| brand-cea862c0 | weekday-weighted | 369 | 12.02 | 196 (53.1%) |
+
+Weighting by weekday did not help on this data: the weekday shape is small (brand-3340d86d,
+the most uneven, spends 12.6% above an average day on Mondays and 13.7% below on Thursdays) next to swings
+within the month, such as the November ramp-up. On no channel did it cut false alarms by the
+5 points the tool asks for before recommending it, so the page recommends the straight line
+everywhere. The other finding is that about half of mid-month days look off-pace even when the
+month lands on budget, so a single day's pace flag is weak evidence; the weekly view is safer.
+
 **Timing** (median of repeated runs, Python 3.12 on an Apple Silicon Mac; varies by machine):
 
 | what | median |
 |---|---|
-| load the sample through the importer | 45.9 ms (88,201 rows/s, 4,052 rows) |
-| `GET /api/dashboard`, all weeks | 18.7 ms |
-| `GET /api/dashboard`, one channel and week | 9.6 ms |
-| `GET /api/report.xlsx` | 15.1 ms |
+| load the sample through the importer | 47.9 ms (84,645 rows/s, 4,052 rows) |
+| `GET /api/dashboard`, all weeks | 21.0 ms |
+| `GET /api/dashboard`, one channel and week | 9.7 ms |
+| `GET /api/report.xlsx` | 16.2 ms |
 
-Tests: `python -m pytest` runs 81 tests, including hand-calculated metric, pacing and report
+Tests: `python -m pytest` runs 95 tests, including hand-calculated metric, pacing and report
 values with the working written in comments.
 
 ## How to run
@@ -142,7 +167,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 Then open http://127.0.0.1:8000/. The first start creates `desk.sqlite3` and loads the sample
 and the illustrative plan (`--reset` starts again, `--port` changes the port).
 
-On the page: pick an account, channel and week (clicking a channel bar or a week also filters);
+On the page: pick an account, channel, week and budget spread method (clicking a channel bar or
+a week also filters); compare the two spread methods in the back-test table;
 upload `data/sample/messy_meta_export.csv` in the import panel to see the reconciliation and
 download the rejected rows; build a UTM link for a planned campaign; download the weekly report
 as CSV or .xlsx.
@@ -168,8 +194,9 @@ Other commands:
   that reason.
 - **No currency conversion.** A row in a different currency from its account is rejected,
   not converted.
-- **Straight-line budgets.** Weekly budgets spread a campaign evenly over its days; there is no
-  weekday or seasonal profile.
+- **Two spread shapes only.** Budgets are spread evenly or by weekday weights from the 8 weeks
+  before a campaign. There is no seasonal or within-month profile (paydays, Black Friday), which
+  is where most of the pacing error in the back-test comes from.
 - Dates must be ISO (YYYY-MM-DD), real spreadsheet dates, or a day-first/month-first format
   chosen on upload; ambiguous dates are rejected rather than guessed.
 - Single-user local tool: one SQLite file, no login, uploads capped at 5 MB.

@@ -61,14 +61,35 @@ gap = (mean of daily ratios - ratio of sums) / ratio of sums, over each account'
 | brand-cea862c0 | cpa | 124 | 124 | 100.0% | conversions are only recorded for the whole business, not per channel; see the blended figures (124) |
 | brand-cea862c0 | roas | 124 | 124 | 100.0% | conversions are only recorded for the whole business, not per channel; see the blended figures (124) |
 
-## 4. Timing
+## 4. Budget spread back-test
+
+Completed illustrative monthly campaigns, budget set to what each really spent. From day 7 on, a false alarm is a day whose pace is outside +-10% of the expected spend to date although the month ended exactly on budget. Error = |expected - actual share of the total spent to date|. Weekday-weighted is recommended for a channel only if it cuts false-alarm days by at least 5 points.
+
+Weekday weights of all paid spend over the whole sample (1.000 = an average day):
+
+| account | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+|---|---|---|---|---|---|---|---|
+| brand-3340d86d | 1.126 | 0.980 | 0.896 | 0.863 | 0.931 | 1.090 | 1.115 |
+| brand-ac9965a4 | 1.044 | 1.011 | 0.981 | 0.977 | 0.962 | 0.981 | 1.044 |
+| brand-cea862c0 | 0.996 | 0.957 | 0.987 | 0.997 | 0.955 | 1.005 | 1.104 |
+
+| account | method | channels | campaign-days judged | mean error (pp) | false-alarm days | channels where recommended |
+|---|---|---|---|---|---|---|
+| brand-3340d86d | straight_line | 8 | 735 | 7.33 | 370 (50.3%) | 8 of 8 |
+| brand-3340d86d | weekday | 8 | 735 | 7.33 | 364 (49.5%) | 0 of 8 |
+| brand-ac9965a4 | straight_line | 8 | 637 | 6.78 | 283 (44.4%) | 8 of 8 |
+| brand-ac9965a4 | weekday | 8 | 637 | 6.75 | 288 (45.2%) | 0 of 8 |
+| brand-cea862c0 | straight_line | 5 | 369 | 11.91 | 190 (51.5%) | 5 of 5 |
+| brand-cea862c0 | weekday | 5 | 369 | 12.02 | 196 (53.1%) | 0 of 5 |
+
+## 5. Timing
 
 | what | runs | median | other |
 |---|---|---|---|
-| load sample through the importer (wide CSV -> long rows -> SQLite) | 10 | 45.9 ms | 88,201 rows/s (4052 rows) |
-| GET /api/dashboard (all weeks) | 40 | 18.7 ms | p95 20.5 ms |
-| GET /api/dashboard (one channel, one week) | 40 | 9.6 ms | p95 10.2 ms |
-| GET /api/report.xlsx | 40 | 15.1 ms | p95 16.0 ms |
-| GET /api/ratio-gap | 40 | 5.2 ms | p95 5.5 ms |
+| load sample through the importer (wide CSV -> long rows -> SQLite) | 10 | 47.9 ms | 84,645 rows/s (4052 rows) |
+| GET /api/dashboard (all weeks) | 40 | 21.0 ms | p95 22.7 ms |
+| GET /api/dashboard (one channel, one week) | 40 | 9.7 ms | p95 10.2 ms |
+| GET /api/report.xlsx | 40 | 16.2 ms | p95 19.3 ms |
+| GET /api/ratio-gap | 40 | 4.8 ms | p95 5.2 ms |
 
 Measured with Python 3.12.14 on Darwin arm64; timings vary by machine.

@@ -10,11 +10,14 @@ Sections:
 2. Ratio of sums vs mean of daily ratios: how far the common spreadsheet shortcut is
    from the correct figure, per metric, on each account.
 3. Withheld metric cells: share of channel-week cells where a metric is not computable, and why.
-4. Timing: sample load throughput and API latency through the FastAPI TestClient.
+4. Budget spread back-test: straight line vs weekday-weighted on the completed
+   illustrative monthly campaigns (false-alarm days and mean error).
+5. Timing: sample load throughput and API latency through the FastAPI TestClient.
 """
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import platform
 import statistics
 import sys
@@ -27,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from desk import analytics, db, importer, sample  # noqa: E402
+from desk import analytics, backtest, db, importer, plan, sample, spread  # noqa: E402
 from desk.api import create_app  # noqa: E402
 
 
@@ -87,6 +90,32 @@ def withheld(conn) -> str:
     return md_table(["account", "metric", "channel-week cells", "withheld", "share", "reasons (cells)"], rows)
 
 
+def spread_backtest() -> str:
+    conn = db.connect()
+    sample.load_sample(conn, hold_back=False)
+    rows, shapes = [], []
+    for acc in db.accounts(conn):
+        daily = {dt.date.fromisoformat(d): s for d, s in conn.execute(
+            "SELECT date, SUM(spend) FROM channel_daily WHERE account = ? GROUP BY date", (acc["key"],))}
+        weights, _ = spread.weekday_weights(daily)
+        shapes.append([acc["key"]] + [f"{w:.3f}" for w in weights])
+        plan.build_demo_plan(conn, acc["key"])
+        per_channel = backtest.compare_methods(conn, acc["key"])
+        chosen = backtest.recommend(per_channel)
+        for method in ("straight_line", "weekday"):
+            rs = [r for r in per_channel if r["method"] == method]
+            days = sum(r["days_judged"] for r in rs)
+            err = sum(r["mean_error_pp"] * r["days_judged"] for r in rs) / days
+            alarms = sum(r["false_alarm_days"] for r in rs)
+            better = sum(1 for r in rs if chosen[r["channel"]] == method)
+            rows.append([acc["key"], method, len(rs), days, f"{err:.2f}", f"{alarms} ({alarms / days * 100:.1f}%)",
+                         f"{better} of {len(rs)}"])
+    return ("Weekday weights of all paid spend over the whole sample (1.000 = an average day):\n\n"
+            + md_table(["account", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], shapes) + "\n\n"
+            + md_table(["account", "method", "channels", "campaign-days judged", "mean error (pp)",
+                        "false-alarm days", "channels where recommended"], rows))
+
+
 def timing(repeats: int) -> str:
     load_times = []
     rows_loaded = 0
@@ -138,7 +167,13 @@ def main() -> None:
         "gap = (mean of daily ratios - ratio of sums) / ratio of sums, over each account's 26 weeks. "
         "Positive means the shortcut overstates the metric.\n\n" + ratio_gaps(conn),
         "## 3. Withheld channel-week cells (full sample, nothing held back)\n\n" + withheld(conn),
-        "## 4. Timing\n\n" + timing(3 if args.quick else 10),
+        "## 4. Budget spread back-test\n\n"
+        "Completed illustrative monthly campaigns, budget set to what each really spent. From day "
+        f"{backtest.FIRST_JUDGED_DAY} on, a false alarm is a day whose pace is outside +-10% of the expected "
+        "spend to date although the month ended exactly on budget. Error = |expected - actual share of the total "
+        "spent to date|. Weekday-weighted is recommended for a channel only if it cuts false-alarm days by at least "
+        f"{backtest.MIN_GAIN_PP:.0f} points.\n\n" + spread_backtest(),
+        "## 5. Timing\n\n" + timing(3 if args.quick else 10),
     ]) + "\n"
     print(text)
     if not args.quick:

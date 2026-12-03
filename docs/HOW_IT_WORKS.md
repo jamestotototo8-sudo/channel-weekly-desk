@@ -72,19 +72,75 @@ week missing) / 79,737 purchases = 35.75 USD blended CPA, as the dashboard tile 
 
 ## 3. Pacing: spend against budget
 
-A campaign has a budget, a start and an end date. The tool assumes the budget is spent evenly.
+A campaign has a budget, a start and an end date. To say whether it is on track mid-way, the
+tool needs an idea of how much *should* have been spent by now. That is the **budget spread**,
+and there are two methods (`desk/spread.py`; the page has a selector):
 
-- **budget to date** = budget x days elapsed / days in the campaign
+- **Straight line**: every day of the campaign gets the same share.
+  budget to date = budget x days elapsed / days in the campaign.
+- **Weekday-weighted**: each weekday gets a weight from the channel's own spend in the 8 weeks
+  before the campaign starts. weight = (that weekday's average spend / sum of the seven
+  weekday averages) x 7, so an average day weighs 1.0.
+  budget to date = budget x (weights of the days elapsed / weights of all campaign days).
+  With fewer than 4 weeks of history for some weekday, or no spend at all, it falls back to the
+  straight line and says so.
+
+Then for either method:
+
 - **pace** = spend to date / budget to date
 - flag: over 110% "ahead of plan", under 90% "behind plan", otherwise "on pace";
   "over budget" once spend passes the whole budget; "data missing for k of n days" when some
   elapsed days have no rows.
 
-Example (`tests/test_pacing.py`): TikTok campaign 1-31 March, budget 3,100 (100 a day). Spend
-120 a day for 10 days. Budget to date = 3,100 x 10 / 31 = 1,000; spend 1,200; pace 120%, ahead
-of plan; 38.7% of the budget used.
+Example, straight line (`tests/test_pacing.py`): TikTok campaign 1-31 March, budget 3,100
+(100 a day). Spend 120 a day for 10 days. Budget to date = 3,100 x 10 / 31 = 1,000; spend
+1,200; pace 120%, ahead of plan; 38.7% of the budget used.
 
-**Weekly budget**: each campaign gives each ISO week budget x (campaign days in that week /
+### Worked example: when the weekday method is right (`tests/test_spread.py`)
+
+History: four weeks where TikTok spends 100 on each weekday and 200 on Saturday and Sunday.
+
+| | Mon-Fri | Sat-Sun |
+|---|---|---|
+| average spend | 100 | 200 |
+| weight = average / 900 x 7 | 0.7778 | 1.5556 |
+
+(900 = 5 x 100 + 2 x 200; one week's weights add to 7.)
+
+Campaign Monday 4 to Sunday 17 March, budget 1,800. By Friday 8 March it has spent 500,
+exactly its usual pattern.
+
+- Straight line: 1,800 x 5 / 14 = 642.86 expected; pace 500 / 642.86 = 77.8% -> **behind plan**.
+- Weekday-weighted: the five weekdays weigh 5 x 0.7778 = 3.8889 of the campaign's 14;
+  1,800 x 3.8889 / 14 = 500.00 expected; pace 100% -> **on pace**.
+
+The straight line raises a false alarm on every weekend-heavy channel each Friday. The weekday
+method is right when the weekly shape is strong and stable; the straight line is right when
+spend is roughly even, when there is little history, or when the person reading the number needs
+to recompute it by hand.
+
+### Which one to use: the back-test (`desk/backtest.py`)
+
+The page replays every completed campaign with its budget set to what it really spent (so the
+total was "right") and counts, from day 7 on, the days where each method would have flagged
+ahead or behind anyway. Those are **false alarms**: they come from the spread shape, not from
+over- or under-spending. Error = the gap, in percentage points, between the expected and the
+actual share of the total spent to date.
+
+In the hand-checked test above, with the campaign completed at 1,800: the weekday method has
+error 0 on every day. The straight line's gap on the k-th weekday of week 2 is
+k x (1/14 - 1/18) = k x 1.587 points; over days 7 to 14 the gaps are 0, 1, 2, 3, 4, 5, 2.5, 0
+units, mean 17.5 x 1.587 / 8 = **3.47 points**, and no day leaves the +-10% band (the worst,
+Friday, is at 90.7%).
+
+The weekday method is recommended for a channel only if it cuts false-alarm days by at least
+5 points of the days judged. On the real sample it never did (README, Results): the weekday
+shape there is within about +-14% of an average day, small next to swings within the month.
+About half of mid-month days looked off-pace under both methods although every month ended on
+budget, which is why a single day's flag should be read with the weekly chart.
+
+**Weekly budget**: each campaign gives each ISO week the part of its budget expected for the
+campaign days in that week. With the straight line that is budget x (campaign days in the week /
 campaign days). 1 March 2024 is a Friday, so week 2024-W09 gets 3 days = 300 and is marked
 partial; each full week gets 700; 300 + 4 x 700 = 3,100.
 
@@ -163,5 +219,8 @@ The CSV and .xlsx contain the same numbers as the page. Text that starts with `=
   50 impressions count as much as a day with 1 million.
 - *What stops double counting?* The key (account, date, channel) is unique in the database, and
   the importer compares values before loading.
+- *Why not always use the weekday method?* It needs 8 weeks of history, it is harder to check
+  by hand, and on this data it made no real difference. The back-test table shows per channel
+  whether it would.
 - *What would change with real attribution?* If an export has per-channel `conversions` and
   `conversion_value` columns, the same code shows channel conversion rate, CPA and ROAS.
