@@ -191,3 +191,13 @@ def test_preview_loads_nothing_and_undo_removes_an_import(client):
     assert client.delete(f"/api/imports/{done['import_id']}").json() == {"removed_rows": 1}
     assert client.get("/api/imports").json() == before
     assert client.delete(f"/api/imports/{done['import_id']}").status_code == 404
+
+
+def test_report_comparison_choice(client):
+    base = {"account": ACC, "week": "2023-W50"}
+    t4 = client.get("/api/report", params=dict(base, compare="trailing_4_weeks")).json()
+    assert t4["comparison_weeks"] == ["2023-W46", "2023-W47", "2023-W48", "2023-W49"]
+    head = client.get("/api/report.csv", params=dict(base, compare="trailing_4_weeks")).text.splitlines()[0]
+    assert "compared with the average week of 2023-W46 to 2023-W49" in head
+    bad = client.get("/api/report", params=dict(base, compare="last_year"))
+    assert bad.status_code == 400 and "comparison must be one of" in bad.json()["error"]

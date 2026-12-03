@@ -98,6 +98,7 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             "metrics": {k: {"label": a, "formula": b, "needs": c} for k, (a, b, c) in metrics.DEFINITIONS.items()},
             "date_formats": list(importer.DATE_FORMATS),
             "pacing_methods": list(spread.METHODS),
+            "comparisons": list(report.COMPARISONS),
         }
 
     @app.get("/api/dashboard")
@@ -242,30 +243,33 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             return utm.check_link(body.url, known(body.account))
 
     # ------------------------------------------------------------ report
-    def build_report(account: str, week: str | None, method: str) -> dict:
+    def build_report(account: str, week: str | None, method: str, compare: str) -> dict:
         check_method(method)
         account_or_404(account)
         try:
-            return report.weekly_report(conn, account, week, method)
+            return report.weekly_report(conn, account, week, method, compare)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
 
     @app.get("/api/report")
-    def weekly(account: str, week: str | None = None, method: str = "straight_line"):
+    def weekly(account: str, week: str | None = None, method: str = "straight_line",
+               compare: str = "previous_week"):
         with lock:
-            return build_report(account, week, method)
+            return build_report(account, week, method, compare)
 
     @app.get("/api/report.csv")
-    def weekly_csv(account: str, week: str | None = None, method: str = "straight_line"):
+    def weekly_csv(account: str, week: str | None = None, method: str = "straight_line",
+               compare: str = "previous_week"):
         with lock:
-            r = build_report(account, week, method)
+            r = build_report(account, week, method, compare)
         return Response(report.to_csv(r), media_type="text/csv", headers={
             "Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.csv"'})
 
     @app.get("/api/report.xlsx")
-    def weekly_xlsx(account: str, week: str | None = None, method: str = "straight_line"):
+    def weekly_xlsx(account: str, week: str | None = None, method: str = "straight_line",
+               compare: str = "previous_week"):
         with lock:
-            r = build_report(account, week, method)
+            r = build_report(account, week, method, compare)
         return Response(report.to_xlsx(r),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.xlsx"'})

@@ -108,3 +108,50 @@ def test_real_sample_report(demo):
     assert any(l.startswith("2 channel(s) have missing days this week (meta_facebook, meta_instagram)")
                for l in r["explanations"])
     assert not any(l.startswith("meta_facebook spent") for l in r["explanations"])
+
+
+@pytest.fixture
+def five_weeks(conn):
+    """Synthetic: 2023-W49..W52 spend 80, 90, 100, 110 a day (560, 630, 700, 770 a week), then
+    2024-W01 at 120 a day (840). 10,000 impressions and 100 clicks a day throughout (CTR 1%).
+    Outcomes 7 purchases and 300.00 revenue a day throughout."""
+    ch = ["date,channel,spend,impressions,clicks,currency"]
+    out = ["date,purchases,revenue,currency"]
+    d = dt.date(2023, 12, 4)
+    while d <= dt.date(2024, 1, 7):
+        daily = 120 if d >= dt.date(2024, 1, 1) else 80 + 10 * ((d - dt.date(2023, 12, 4)).days // 7)
+        ch.append(f"{d},tiktok,{daily}.00,10000,100,USD")
+        out.append(f"{d},7,300.00,USD")
+        d += dt.timedelta(days=1)
+    importer.import_file(conn, "c.csv", "\n".join(ch).encode(), account="acme")
+    importer.import_file(conn, "o.csv", "\n".join(out).encode(), "outcomes", account="acme")
+    return conn
+
+
+def test_trailing_four_weeks_vs_previous_week_by_hand(five_weeks):
+    wow = report.weekly_report(five_weeks, "acme", compare="previous_week")
+    t4 = report.weekly_report(five_weeks, "acme", compare="trailing_4_weeks")
+    assert t4["comparison_weeks"] == ["2023-W49", "2023-W50", "2023-W51", "2023-W52"]
+    # week before: 840 vs 770 -> +9.1%
+    assert (wow["channels"][0]["spend_prev"], wow["channels"][0]["spend_change_pct"]) == (770.0, 9.1)
+    # 4-week average: (560 + 630 + 700 + 770) / 4 = 665; 840 / 665 - 1 = +26.3%
+    assert (t4["channels"][0]["spend_prev"], t4["channels"][0]["spend_change_pct"]) == (665.0, 26.3)
+    # blended ROAS over the 4 weeks is a ratio of sums: 28 x 300 / 2,660 = 3.158; now 2,100 / 840 = 2.5
+    b = t4["blended"]
+    assert b["blended_roas_prev"] == pytest.approx(8400 / 2660)
+    assert b["blended_roas_change_pct"] == pytest.approx(-20.8)
+    # purchases are a weekly average too: 4 x 49 / 4 = 49
+    assert b["purchases_prev"] == 49
+    assert t4["explanations"][0] == ("Total paid spend was 840.00 USD, up 26.3% from 665.00 USD "
+                                     "the average week of 2023-W49 to 2023-W52.")
+
+
+def test_short_history_is_noted_not_hidden(two_weeks):
+    r = report.weekly_report(two_weeks, "acme", compare="trailing_4_weeks")
+    (c,) = r["channels"]
+    # only 2023-W52 has data: the average is over that one week (700, not 700 / 4 = 175),
+    # and the note says the base is thin
+    assert c["spend_prev"] == 700.0 and "comparison has data for 7 of 28 days" in c["notes"]
+    assert r["blended"]["spend_prev"] == 700.0
+    with pytest.raises(ValueError, match="comparison must be one of"):
+        report.weekly_report(two_weeks, "acme", compare="last_year")

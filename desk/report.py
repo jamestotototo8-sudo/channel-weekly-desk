@@ -1,5 +1,14 @@
-"""Weekly report: per-channel and blended figures for one ISO week, the change from the
-week before, a plain-English line for each finding, and CSV / .xlsx export.
+"""Weekly report: per-channel and blended figures for one ISO week, the change against a
+comparison period, a plain-English line for each finding, and CSV / .xlsx export.
+
+Two comparisons:
+* previous_week: this week against the one before. Quick to read, but one unusual week
+  (a promotion, a holiday, a missing export) makes the next week's change look large.
+* trailing_4_weeks: this week against the average of the four weeks before it. Spend,
+  purchases and revenue are the totals / the number of those weeks that have data (so a
+  channel that started two weeks ago is compared with its two weeks, and the report says
+  so); ratios (CTR, CPA, ROAS) are ratios of the sums. Steadier, so a change of 20% means
+  more, but slower to show a real turn.
 """
 from __future__ import annotations
 
@@ -17,6 +26,9 @@ NOT_COMPUTABLE = "not computable"
 BIG_MOVE_PCT = 20.0
 
 
+COMPARISONS = ("previous_week", "trailing_4_weeks")
+
+
 def latest_week(conn: sqlite3.Connection, account: str) -> str | None:
     last = pacing.last_data_date(conn, account)
     return pacing.iso_week(last) if last else None
@@ -26,6 +38,15 @@ def previous_week(week: str) -> str:
     year, num = week.split("-W")
     monday = dt.date.fromisocalendar(int(year), int(num), 1)
     return pacing.iso_week(monday - dt.timedelta(days=7))
+
+
+def comparison_weeks(week: str, compare: str) -> list[str]:
+    if compare not in COMPARISONS:
+        raise ValueError(f"comparison must be one of: {', '.join(COMPARISONS)}")
+    weeks = [previous_week(week)]
+    while compare == "trailing_4_weeks" and len(weeks) < 4:
+        weeks.append(previous_week(weeks[-1]))
+    return sorted(weeks)
 
 
 def week_dates(week: str) -> tuple[str, str]:
@@ -40,7 +61,7 @@ def _change(new, old) -> float | None:
 
 
 def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = None,
-                  method: str = "straight_line") -> dict:
+                  method: str = "straight_line", compare: str = "previous_week") -> dict:
     acc = conn.execute("SELECT * FROM accounts WHERE key = ?", (account,)).fetchone()
     if acc is None:
         raise ValueError(f"unknown account '{account}'")
@@ -48,8 +69,14 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
     if week is None:
         raise ValueError("no data loaded for this account")
     prev = previous_week(week)
+    base = comparison_weeks(week, compare)
+    weeks_with_data: dict[str, set] = {}
+    for r in analytics.channel_week_table(conn, account):
+        if r["week"] in base:
+            weeks_with_data.setdefault(r["channel"], set()).add(r["week"])
+    n_all = len(set().union(*weeks_with_data.values())) or 1
     cur_rows = {r["channel"]: r for r in analytics.channel_table(conn, account, week)}
-    prev_rows = {r["channel"]: r for r in analytics.channel_table(conn, account, prev)}
+    prev_rows = {r["channel"]: r for r in analytics.channel_table(conn, account, base)}
     budgets = {r["channel"]: r for r in pacing.weekly_spend_vs_budget(conn, account, method=method) if r["week"] == week}
 
     channels = []
@@ -57,11 +84,13 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
         c = cur_rows.get(ch)
         p = prev_rows.get(ch, {})
         b = budgets.get(ch, {})
+        n = len(weeks_with_data.get(ch, ())) or 1
+        spend_prev = round(p["spend"] / n, 2) if p else None
         row = {
             "channel": ch,
             "spend": c["spend"] if c else 0.0,
-            "spend_prev": p.get("spend"),
-            "spend_change_pct": _change(c["spend"] if c else 0.0, p.get("spend")),
+            "spend_prev": spend_prev,
+            "spend_change_pct": _change(c["spend"] if c else 0.0, spend_prev),
             "budget": b.get("budget", 0.0),
             "spend_pct_of_budget": b.get("spend_pct_of_budget"),
             "impressions": c["impressions"] if c else 0,
@@ -72,11 +101,16 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
             row[f"{name}_reason"] = c[f"{name}_reason"] if c else "no rows loaded for this week"
         row["ctr_prev"] = p.get("ctr")
         row["ctr_change_pct"] = _change(row["ctr"], p.get("ctr"))
-        row["notes"] = b.get("notes", "data for 0 of 7 days" if not c else "")
+        notes = [b.get("notes", "data for 0 of 7 days" if not c else "")]
+        if p and p["data_days"] < 7 * len(base):
+            notes.append(f"comparison has data for {p['data_days']} of {7 * len(base)} days")
+        row["notes"] = "; ".join(x for x in notes if x)
         channels.append(row)
 
     blended_now = analytics.blended_total(conn, account, week)
-    blended_prev = analytics.blended_total(conn, account, prev)
+    blended_prev = analytics.blended_total(conn, account, base)
+    for k in ("spend", "purchases", "revenue"):  # totals become a per-week average; ratios stay as they are
+        blended_prev[k] = round(blended_prev[k] / n_all, 2)
     blended = {k: blended_now[k] for k in blended_now}
     for k in ("spend", "purchases", "revenue", "blended_cpa", "blended_roas", "blended_conversion_rate"):
         blended[f"{k}_prev"] = blended_prev[k]
@@ -91,6 +125,8 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
     report = {
         "account": account, "label": acc["label"], "currency": acc["currency"], "week": week,
         "week_start": start, "week_end": end, "previous_week": prev, "pacing_method": method,
+        "compare": compare, "comparison_weeks": base,
+        "comparison_label": "the week before" if len(base) == 1 else f"the average week of {base[0]} to {base[-1]}",
         "channels": channels, "blended": blended, "campaigns": campaigns,
     }
     report["explanations"] = explain(report)
@@ -107,10 +143,11 @@ def explain(r: dict) -> list[str]:
     if b["spend_prev"]:
         direction = "up" if b["spend"] >= b["spend_prev"] else "down"
         lines.append(f"Total paid spend was {_money(b['spend'], cur)}, {direction} "
-                     f"{abs(b['spend_change_pct']):.1f}% from {_money(b['spend_prev'], cur)} the week before.")
+                     f"{abs(b['spend_change_pct']):.1f}% from {_money(b['spend_prev'], cur)} {r['comparison_label']}.")
     else:
-        lines.append(f"Total paid spend was {_money(b['spend'], cur)}; there is no previous week to compare.")
-    incomplete = [c["channel"] for c in r["channels"] if c["notes"] and "data for" in c["notes"]]
+        lines.append(f"Total paid spend was {_money(b['spend'], cur)}; there is no spend in "
+                     f"{r['comparison_label']} to compare with.")
+    incomplete = [c["channel"] for c in r["channels"] if c["notes"].startswith("data for")]
     if incomplete:
         lines.append(f"{len(incomplete)} channel(s) have missing days this week ({', '.join(incomplete)}), "
                      "so total spend is understated and the blended figures below look better than they are; "
@@ -128,7 +165,7 @@ def explain(r: dict) -> list[str]:
         reason = next(c["cpa_reason"] for c in r["channels"] if c["channel"] == withheld[0])
         lines.append(f"Channel CPA and ROAS are {NOT_COMPUTABLE} for {len(withheld)} channel(s): {reason}.")
     for c in r["channels"]:
-        if c["notes"] and "data for" in c["notes"]:
+        if c["notes"].startswith("data for"):
             # missing days would read as under-spend; say the week is incomplete instead
             lines.append(f"{c['channel']}: {c['notes']}; its weekly figures are incomplete "
                          "and are not compared with budget.")
@@ -148,7 +185,7 @@ def explain(r: dict) -> list[str]:
 # ---------------------------------------------------------------- export
 
 CHANNEL_COLUMNS = [
-    ("channel", "Channel"), ("spend", "Spend"), ("spend_prev", "Spend previous week"),
+    ("channel", "Channel"), ("spend", "Spend"), ("spend_prev", "Spend (comparison)"),
     ("spend_change_pct", "Spend change %"), ("budget", "Weekly budget (illustrative in demo)"),
     ("spend_pct_of_budget", "Spend % of budget"), ("impressions", "Impressions"), ("clicks", "Clicks"),
     ("ctr", "CTR"), ("ctr_change_pct", "CTR change %"), ("cpc", "CPC"), ("cpm", "CPM"),
@@ -175,13 +212,14 @@ def to_csv(r: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([safe_text(f"Weekly report {r['week']} ({r['week_start']} to {r['week_end']}), "
-                          f"{r['label']}, amounts in {r['currency']}, budget spread: {r['pacing_method']}")])
+                          f"{r['label']}, amounts in {r['currency']}, budget spread: {r['pacing_method']}, "
+                          f"compared with {r['comparison_label']}")])
     w.writerow([h for _, h in CHANNEL_COLUMNS])
     for row in r["channels"]:
         w.writerow([_cell(row, k) for k, _ in CHANNEL_COLUMNS])
     b = r["blended"]
     w.writerow([])
-    w.writerow(["Blended (all paid channels vs business-wide outcomes)", "This week", "Previous week", "Change %"])
+    w.writerow(["Blended (all paid channels vs business-wide outcomes)", "This week", "Comparison", "Change %"])
     for key, label in BLENDED_ROWS:
         w.writerow([label, _blended(b, key), b.get(f"{key}_prev"), b.get(f"{key}_change_pct")])
     w.writerow([])
@@ -203,7 +241,7 @@ def _blended(b: dict, key: str):
     return v
 
 
-FORMATS = {"Spend": "#,##0.00", "Spend previous week": "#,##0.00", "Weekly budget (illustrative in demo)": "#,##0.00",
+FORMATS = {"Spend": "#,##0.00", "Spend (comparison)": "#,##0.00", "Weekly budget (illustrative in demo)": "#,##0.00",
            "CTR": "0.00%", "Conversion rate": "0.00%", "CPC": "#,##0.00", "CPM": "#,##0.00", "CPA": "#,##0.00",
            "ROAS": "0.00", "Impressions": "#,##0", "Clicks": "#,##0"}
 
@@ -215,9 +253,9 @@ def to_xlsx(r: dict) -> bytes:
     ws.append([safe_text(f"Weekly report {r['week']} ({r['week_start']} to {r['week_end']})")])
     ws["A1"].font = Font(bold=True, size=13)
     ws.append([safe_text(f"Account: {r['label']}; amounts in {r['currency']}; "
-                         f"budget spread: {r['pacing_method']}")])
+                         f"budget spread: {r['pacing_method']}; compared with {r['comparison_label']}")])
     ws.append([])
-    ws.append(["Blended (all paid channels vs business-wide outcomes)", "This week", "Previous week", "Change %"])
+    ws.append(["Blended (all paid channels vs business-wide outcomes)", "This week", "Comparison", "Change %"])
     for key, label in BLENDED_ROWS:
         ws.append([label, _blended(r["blended"], key), r["blended"].get(f"{key}_prev"),
                    r["blended"].get(f"{key}_change_pct")])

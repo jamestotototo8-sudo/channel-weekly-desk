@@ -10,7 +10,7 @@ const CHANNEL_COLORS = {
 const BUDGET_GRAY = "#c9c9c4";
 const TEXT2 = "#666666";
 
-const state = { account: "", channel: "", week: "", method: "straight_line", campaigns: [], defs: null, data: null, currency: "" };
+const state = { account: "", channel: "", week: "", method: "straight_line", compare: "previous_week", campaigns: [], defs: null, data: null, currency: "" };
 const $ = (id) => document.getElementById(id);
 const charts = {};
 
@@ -57,6 +57,7 @@ async function init() {
   $("channel").onchange = () => { state.channel = $("channel").value; refresh(); };
   $("week").onchange = () => { state.week = $("week").value; refresh(); };
   $("method").onchange = () => { state.method = $("method").value; refresh(); };
+  $("compare").onchange = () => { state.compare = $("compare").value; refresh(); };
   $("campaign-form").onsubmit = addCampaign;
   $("edit-form").onsubmit = saveEdit;
   $("edit-campaign").onchange = () => fillEdit(Number($("edit-campaign").value));
@@ -74,6 +75,7 @@ async function refresh() {
   if (state.channel) q.set("channel", state.channel);
   if (state.week) q.set("week", state.week);
   const rq = new URLSearchParams(acc);
+  rq.set("compare", state.compare);
   if (state.week) rq.set("week", state.week);
   try {
     const [data, campaigns, report, methods, imports] = await Promise.all([
@@ -330,8 +332,9 @@ function renderMethods(m) {
 }
 
 function renderReport(r) {
-  $("report-week").textContent = `${r.week} (${r.week_start} to ${r.week_end}), budget spread: ${r.pacing_method}`;
-  const q = `account=${encodeURIComponent(state.account)}&week=${r.week}&method=${state.method}`;
+  $("report-week").textContent = `${r.week} (${r.week_start} to ${r.week_end}), compared with ${r.comparison_label}, ` +
+    `budget spread: ${r.pacing_method}`;
+  const q = new URLSearchParams({ account: state.account, week: r.week, method: state.method, compare: state.compare });
   $("dl-csv").href = `/api/report.csv?${q}`;
   $("dl-xlsx").href = `/api/report.xlsx?${q}`;
   $("report-lines").innerHTML = r.explanations.map((l) => `<li>${esc(l)}</li>`).join("");

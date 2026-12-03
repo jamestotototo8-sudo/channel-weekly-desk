@@ -148,6 +148,11 @@
 
   <section class="card">
     <h2>Weekly report</h2>
+    <p><label>Compare with <select id="compare">
+      <option value="previous_week">the week before</option>
+      <option value="trailing_4_weeks">the average of the 4 weeks before</option></select></label>
+      <span class="muted">Week-on-week is quick but jumpy after one unusual week; the 4-week average is steadier
+      but slower to show a real turn.</span></p>
     <p>Report for <strong id="report-week"></strong>.
       <a id="dl-csv" href="#">Download CSV</a> · <a id="dl-xlsx" href="#">Download .xlsx</a></p>
     <ul id="report-lines" class="report-lines"></ul>

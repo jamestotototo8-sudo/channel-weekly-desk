@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
+from collections.abc import Iterable
 
 from . import metrics as m
 from .pacing import iso_week
@@ -32,6 +33,14 @@ def outcome_rows(conn: sqlite3.Connection, account: str) -> list[dict]:
     return rows
 
 
+def _week_filter(week: str | Iterable[str] | None):
+    """None keeps every week; a week name keeps that week; a collection keeps those weeks."""
+    if week is None:
+        return lambda w: True
+    weeks = {week} if isinstance(week, str) else set(week)
+    return weeks.__contains__
+
+
 def _metric_row(totals: m.ChannelTotals, **keys) -> dict:
     row = dict(keys, spend=totals.spend, impressions=totals.impressions, clicks=totals.clicks,
                data_days=totals.rows)
@@ -52,11 +61,12 @@ def channel_week_table(conn: sqlite3.Connection, account: str, channel: str | No
             for (w, ch), rows in sorted(groups.items())]
 
 
-def channel_table(conn: sqlite3.Connection, account: str, week: str | None = None) -> list[dict]:
-    """One row per channel for the whole period (or one week)."""
+def channel_table(conn: sqlite3.Connection, account: str, week: str | Iterable[str] | None = None) -> list[dict]:
+    """One row per channel for the whole period, one week, or a set of weeks."""
+    keep = _week_filter(week)
     groups: dict[str, list] = defaultdict(list)
     for r in channel_rows(conn, account):
-        if week is None or r["week"] == week:
+        if keep(r["week"]):
             groups[r["channel"]].append(r)
     return [_metric_row(m.sum_channel_rows(rows), channel=ch) for ch, rows in sorted(groups.items())]
 
@@ -83,9 +93,10 @@ def blended_by_week(conn: sqlite3.Connection, account: str) -> list[dict]:
     return out
 
 
-def blended_total(conn: sqlite3.Connection, account: str, week: str | None = None) -> dict:
-    paid = [r for r in channel_rows(conn, account) if week is None or r["week"] == week]
-    biz = [r for r in outcome_rows(conn, account) if week is None or r["week"] == week]
+def blended_total(conn: sqlite3.Connection, account: str, week: str | Iterable[str] | None = None) -> dict:
+    keep = _week_filter(week)
+    paid = [r for r in channel_rows(conn, account) if keep(r["week"])]
+    biz = [r for r in outcome_rows(conn, account) if keep(r["week"])]
     t, b = m.sum_channel_rows(paid), m.sum_business_rows(biz)
     out = {"spend": t.spend, "clicks": t.clicks, "impressions": t.impressions, "purchases": b.purchases,
            "revenue": b.revenue, "nonpaid_visits": b.nonpaid_visits}
