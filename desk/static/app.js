@@ -329,6 +329,18 @@ function renderMethods(m) {
         `<td>${r.days_judged}</td><td>${r.mean_error_pp ?? ""}</td><td>${r.false_alarm_days} (${r.false_alarm_pct ?? ""}%)</td>` +
         `<td class="text">${m.recommended[r.channel] === r.method ? "yes" : ""}</td></tr>`;
     }).join("") : `<tr><td class="text" colspan="7">No completed campaigns yet, so there is nothing to back-test.</td></tr>`);
+  renderByWeek(m.by_campaign_week, label);
+}
+
+function renderByWeek(rows, label) {
+  $("explain-by-week").textContent = rows.length ?
+    "The same false alarms, all channels together, by how far into the campaign the check is made. Pace compares " +
+    "totals to date, so one uneven day moves it less as the totals grow; a flag early in a campaign is weaker evidence " +
+    "than one in its last week." : "";
+  const head = ["Days into the campaign", "Method", "Days judged", "False-alarm days"];
+  $("by-week-table").innerHTML = rows.length ? `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
+    rows.map((r) => `<tr><td class="text">${r.days}</td><td class="text">${label[r.method]}</td><td>${r.days_judged}</td>` +
+      `<td>${r.false_alarm_days} (${r.false_alarm_pct}%)</td></tr>`).join("") : "";
 }
 
 function renderReport(r) {

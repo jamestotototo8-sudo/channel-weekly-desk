@@ -145,8 +145,21 @@ Weighting by weekday did not help on this data: the weekday shape is small (bran
 the most uneven, spends 12.6% above an average day on Mondays and 13.7% below on Thursdays) next to swings
 within the month, such as the November ramp-up. On no channel did it cut false alarms by the
 5 points the tool asks for before recommending it, so the page recommends the straight line
-everywhere. The other finding is that about half of mid-month days look off-pace even when the
-month lands on budget, so a single day's pace flag is weak evidence; the weekly view is safer.
+everywhere.
+
+The other finding is that about half of the days judged look off-pace even though every month
+landed exactly on budget. Splitting them by how far into the month the check is made shows where
+(straight line; weekday-weighted is within 5 points in every row):
+
+| days into the campaign | brand-3340d86d | brand-ac9965a4 | brand-cea862c0 |
+|---|---|---|---|
+| 7-13 | 69.5% | 69.8% | 70.5% |
+| 14-20 | 64.3% | 57.1% | 60.0% |
+| 21-27 | 39.5% | 28.0% | 45.7% |
+| 28 on | 5.7% | 1.1% | 9.3% |
+
+With a fixed +-10% band, a "behind" or "ahead" flag in the second week of a month is wrong more
+often than right on this data; it starts to mean something in the last week.
 
 ![Campaign edit form with its change log, and the back-test table comparing the two budget spread methods per channel](docs/plan-and-pacing.png)
 
@@ -154,12 +167,12 @@ month lands on budget, so a single day's pace flag is weak evidence; the weekly 
 
 | what | median |
 |---|---|
-| load the sample through the importer | 47.9 ms (84,645 rows/s, 4,052 rows) |
-| `GET /api/dashboard`, all weeks | 21.0 ms |
-| `GET /api/dashboard`, one channel and week | 9.7 ms |
-| `GET /api/report.xlsx` | 16.2 ms |
+| load the sample through the importer | 49.9 ms (81,190 rows/s, 4,052 rows) |
+| `GET /api/dashboard`, all weeks | 20.8 ms |
+| `GET /api/dashboard`, one channel and week | 10.1 ms |
+| `GET /api/report.xlsx` | 18.9 ms |
 
-Tests: `python -m pytest` runs 108 tests, including hand-calculated metric, pacing and report
+Tests: `python -m pytest` runs 109 tests, including hand-calculated metric, pacing and report
 values with the working written in comments.
 
 ## How to run

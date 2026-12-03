@@ -153,6 +153,10 @@ def test_pacing_methods_backtest_endpoint(client):
     methods = {(r["channel"], r["method"]) for r in body["rows"]}
     assert ("tiktok", "straight_line") in methods and ("tiktok", "weekday") in methods
     assert set(body["recommended"]) == {r["channel"] for r in body["rows"]}
+    # every judged day appears once in the by-campaign-week split, per method
+    for method in ("straight_line", "weekday"):
+        assert (sum(r["days_judged"] for r in body["by_campaign_week"] if r["method"] == method)
+                == sum(r["days_judged"] for r in body["rows"] if r["method"] == method))
     assert client.get("/api/pacing-methods", params={"account": "nope"}).status_code == 404
 
 

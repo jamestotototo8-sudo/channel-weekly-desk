@@ -137,7 +137,8 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
         with lock:
             account_or_404(account)
             rows = backtest.compare_methods(conn, account)
-        return {"rows": rows, "recommended": backtest.recommend(rows), "min_gain_pp": backtest.MIN_GAIN_PP,
+            by_week = backtest.alarms_by_campaign_week(conn, account)
+        return {"rows": rows, "by_campaign_week": by_week, "recommended": backtest.recommend(rows), "min_gain_pp": backtest.MIN_GAIN_PP,
                 "first_judged_day": backtest.FIRST_JUDGED_DAY, "band_pct": pacing.ON_PACE_BAND}
 
     # ------------------------------------------------------------ plan

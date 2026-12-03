@@ -136,8 +136,15 @@ Friday, is at 90.7%).
 The weekday method is recommended for a channel only if it cuts false-alarm days by at least
 5 points of the days judged. On the real sample it never did (README, Results): the weekday
 shape there is within about +-14% of an average day, small next to swings within the month.
-About half of mid-month days looked off-pace under both methods although every month ended on
-budget, which is why a single day's flag should be read with the weekly chart.
+About half of the days judged looked off-pace under both methods although every month ended on
+budget. The page splits those false alarms by how far into the campaign the check was made
+(days 7-13, 14-20, 21-27, 28 on). Pace compares totals to date, and early in a month those totals
+are small, so one slow or busy day moves the percentage a lot; by the last week the total to date
+is most of the month and the same day barely moves it. On the real sample about 70% of checks in
+days 7-13 were false alarms and under 10% from day 28 on. In the hand-checked test (`test_alarms_by_campaign_week_by_hand`),
+a 14-day campaign spending 50 a day in week 1 and 150 a day in week 2 (1,400 in all) is flagged on
+days 7 to 11 (day 7: 350 / 1,400 = 25% spent against 7/14 = 50% expected, pace 50%) and on pace
+from day 12 (1,100 / 1,400 = 78.6% against 12/14 = 85.7%, pace 91.7%): 5 of 7 checks in days 7-13.
 
 **Weekly budget**: each campaign gives each ISO week the part of its budget expected for the
 campaign days in that week. With the straight line that is budget x (campaign days in the week /

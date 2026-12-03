@@ -93,7 +93,7 @@ def withheld(conn) -> str:
 def spread_backtest() -> str:
     conn = db.connect()
     sample.load_sample(conn, hold_back=False)
-    rows, shapes = [], []
+    rows, shapes, by_week = [], [], []
     for acc in db.accounts(conn):
         daily = {dt.date.fromisoformat(d): s for d, s in conn.execute(
             "SELECT date, SUM(spend) FROM channel_daily WHERE account = ? GROUP BY date", (acc["key"],))}
@@ -102,6 +102,9 @@ def spread_backtest() -> str:
         plan.build_demo_plan(conn, acc["key"])
         per_channel = backtest.compare_methods(conn, acc["key"])
         chosen = backtest.recommend(per_channel)
+        by_week += [[acc["key"], r["method"], r["days"], r["days_judged"],
+                     f"{r['false_alarm_days']} ({r['false_alarm_pct']}%)"]
+                    for r in backtest.alarms_by_campaign_week(conn, acc["key"])]
         for method in ("straight_line", "weekday"):
             rs = [r for r in per_channel if r["method"] == method]
             days = sum(r["days_judged"] for r in rs)
@@ -113,7 +116,9 @@ def spread_backtest() -> str:
     return ("Weekday weights of all paid spend over the whole sample (1.000 = an average day):\n\n"
             + md_table(["account", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], shapes) + "\n\n"
             + md_table(["account", "method", "channels", "campaign-days judged", "mean error (pp)",
-                        "false-alarm days", "channels where recommended"], rows))
+                        "false-alarm days", "channels where recommended"], rows)
+            + "\n\nFalse-alarm days by how far into the campaign the check is made (all channels):\n\n"
+            + md_table(["account", "method", "days into the campaign", "days judged", "false-alarm days"], by_week))
 
 
 def timing(repeats: int) -> str:

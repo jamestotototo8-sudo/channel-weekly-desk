@@ -136,3 +136,28 @@ def test_recommend_needs_a_clear_gain():
     rows = [row("tiktok", "straight_line", 60.0), row("tiktok", "weekday", 55.0),
             row("meta_other", "straight_line", 24.0), row("meta_other", "weekday", 20.0)]
     assert backtest.recommend(rows) == {"tiktok": "weekday", "meta_other": "straight_line"}
+
+
+def test_alarms_by_campaign_week_by_hand(conn):
+    """Synthetic: no history (so the weekday method falls back to the straight line and scores the same),
+    a 14-day campaign Mon 4 to Sun 17 March that spends 50 a day in week 1 and 150 a day in week 2 (1,400).
+    Straight line: day k expects k/14 of the total. Actual share after day k (k >= 7) is (350 + 150(k-7)) / 1,400.
+        day 7:  25.0% vs 50.0% -> pace 50.0%   alarm
+        day 8:  35.7% vs 57.1% -> 62.5%        alarm
+        day 9:  46.4% vs 64.3% -> 72.2%        alarm
+        day 10: 57.1% vs 71.4% -> 80.0%        alarm
+        day 11: 67.9% vs 78.6% -> 86.4%        alarm
+        day 12: 78.6% vs 85.7% -> 91.7%        on pace
+        day 13: 89.3% vs 92.9% -> 96.2%        on pace
+        day 14: 100%  vs 100%  -> 100%         on pace
+    -> days 7-13: 5 of 7 alarms (71.4%); days 14-20: 0 of 1."""
+    lines = ["date,channel,spend,impressions,clicks,currency"]
+    lines += [f"{D(2024, 3, 4) + dt.timedelta(days=i)},tiktok,{50 if i < 7 else 150}.00,1000,10,USD" for i in range(14)]
+    importer.import_file(conn, "ramp.csv", "\n".join(lines).encode(), account="acme")
+    cid = plan.create_campaign(conn, account="acme", name="TikTok ramp", channel="tiktok", budget=1400,
+                               start_date="2024-03-04", end_date="2024-03-17", owner="A", status="active")
+    plan.change_status(conn, cid, "completed")
+    rows = backtest.alarms_by_campaign_week(conn, "acme")
+    assert [(r["method"], r["days"], r["days_judged"], r["false_alarm_days"], r["false_alarm_pct"]) for r in rows] == [
+        ("straight_line", "7-13", 7, 5, 71.4), ("straight_line", "14-20", 1, 0, 0.0),
+        ("weekday", "7-13", 7, 5, 71.4), ("weekday", "14-20", 1, 0, 0.0)]
