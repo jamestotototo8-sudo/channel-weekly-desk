@@ -79,9 +79,11 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
     def index():
         return FileResponse(STATIC / "index.html")
 
-    def check_method(method: str) -> None:
+    def check_method(method: str, band: str = "fixed") -> None:
         if method not in spread.METHODS:
             raise HTTPException(400, f"pacing method must be one of: {', '.join(spread.METHODS)}")
+        if band not in pacing.BAND_RULES:
+            raise HTTPException(400, f"band rule must be one of: {', '.join(pacing.BAND_RULES)}")
 
     @app.get("/api/accounts")
     def accounts():
@@ -98,6 +100,7 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             "metrics": {k: {"label": a, "formula": b, "needs": c} for k, (a, b, c) in metrics.DEFINITIONS.items()},
             "date_formats": list(importer.DATE_FORMATS),
             "pacing_methods": list(spread.METHODS),
+            "band_rules": list(pacing.BAND_RULES),
             "comparisons": list(report.COMPARISONS),
         }
 
@@ -137,8 +140,8 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
         with lock:
             account_or_404(account)
             rows = backtest.compare_methods(conn, account)
-            by_week = backtest.alarms_by_campaign_week(conn, account)
-        return {"rows": rows, "by_campaign_week": by_week, "recommended": backtest.recommend(rows), "min_gain_pp": backtest.MIN_GAIN_PP,
+            by_week = backtest.flag_rates(conn, account)
+        return {"rows": rows, "flag_rates": by_week, "miss_pct": backtest.MISS * 100, "recommended": backtest.recommend(rows), "min_gain_pp": backtest.MIN_GAIN_PP,
                 "first_judged_day": backtest.FIRST_JUDGED_DAY, "band_pct": pacing.ON_PACE_BAND}
 
     # ------------------------------------------------------------ plan
@@ -151,11 +154,12 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
                 raise HTTPException(code, str(exc)) from None
 
     @app.get("/api/campaigns")
-    def campaigns(account: str, method: str = "straight_line"):
-        check_method(method)
+    def campaigns(account: str, method: str = "straight_line", band: str = "fixed"):
+        check_method(method, band)
         with lock:
             account_or_404(account)
-            return [pacing.campaign_pacing(conn, c, method=method) for c in plan.list_campaigns(conn, account)]
+            return [pacing.campaign_pacing(conn, c, method=method, band_rule=band)
+                    for c in plan.list_campaigns(conn, account)]
 
     @app.post("/api/campaigns", status_code=201)
     def create_campaign(body: CampaignIn):
@@ -244,33 +248,33 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             return utm.check_link(body.url, known(body.account))
 
     # ------------------------------------------------------------ report
-    def build_report(account: str, week: str | None, method: str, compare: str) -> dict:
-        check_method(method)
+    def build_report(account: str, week: str | None, method: str, compare: str, band: str) -> dict:
+        check_method(method, band)
         account_or_404(account)
         try:
-            return report.weekly_report(conn, account, week, method, compare)
+            return report.weekly_report(conn, account, week, method, compare, band)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
 
     @app.get("/api/report")
     def weekly(account: str, week: str | None = None, method: str = "straight_line",
-               compare: str = "previous_week"):
+               compare: str = "previous_week", band: str = "fixed"):
         with lock:
-            return build_report(account, week, method, compare)
+            return build_report(account, week, method, compare, band)
 
     @app.get("/api/report.csv")
     def weekly_csv(account: str, week: str | None = None, method: str = "straight_line",
-               compare: str = "previous_week"):
+               compare: str = "previous_week", band: str = "fixed"):
         with lock:
-            r = build_report(account, week, method, compare)
+            r = build_report(account, week, method, compare, band)
         return Response(report.to_csv(r), media_type="text/csv", headers={
             "Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.csv"'})
 
     @app.get("/api/report.xlsx")
     def weekly_xlsx(account: str, week: str | None = None, method: str = "straight_line",
-               compare: str = "previous_week"):
+               compare: str = "previous_week", band: str = "fixed"):
         with lock:
-            r = build_report(account, week, method, compare)
+            r = build_report(account, week, method, compare, band)
         return Response(report.to_xlsx(r),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.xlsx"'})

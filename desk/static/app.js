@@ -10,7 +10,7 @@ const CHANNEL_COLORS = {
 const BUDGET_GRAY = "#c9c9c4";
 const TEXT2 = "#666666";
 
-const state = { account: "", channel: "", week: "", method: "straight_line", compare: "previous_week", campaigns: [], defs: null, data: null, currency: "" };
+const state = { account: "", channel: "", week: "", method: "straight_line", band: "fixed", compare: "previous_week", campaigns: [], defs: null, data: null, currency: "" };
 const $ = (id) => document.getElementById(id);
 const charts = {};
 
@@ -57,6 +57,7 @@ async function init() {
   $("channel").onchange = () => { state.channel = $("channel").value; refresh(); };
   $("week").onchange = () => { state.week = $("week").value; refresh(); };
   $("method").onchange = () => { state.method = $("method").value; refresh(); };
+  $("band").onchange = () => { state.band = $("band").value; refresh(); };
   $("compare").onchange = () => { state.compare = $("compare").value; refresh(); };
   $("campaign-form").onsubmit = addCampaign;
   $("edit-form").onsubmit = saveEdit;
@@ -70,7 +71,7 @@ async function init() {
 
 async function refresh() {
   $("status").textContent = "loading...";
-  const acc = new URLSearchParams({ account: state.account, method: state.method });
+  const acc = new URLSearchParams({ account: state.account, method: state.method, band: state.band });
   const q = new URLSearchParams(acc);
   if (state.channel) q.set("channel", state.channel);
   if (state.week) q.set("week", state.week);
@@ -289,7 +290,7 @@ function renderCampaigns(rows) {
       return `<tr><td class="text" title="${esc(r.note)}">${esc(r.name)}${edit}${r.note.includes("illustrative") ? " <span class=muted>(illustrative)</span>" : ""}</td>` +
         `<td class="text">${esc(r.channel)}</td><td class="text">${esc(r.owner)}</td><td class="text">${esc(r.status)}</td>` +
         `<td class="text">${r.start_date} to ${r.end_date}</td><td>${money(r.budget)}</td><td>${money(r.spend)}</td>` +
-        `<td>${money(r.expected_to_date)}</td><td>${r.pace_pct == null ? "" : r.pace_pct + "%"}</td>` +
+        `<td>${money(r.expected_to_date)}</td><td>${r.pace_pct == null ? "" : `${r.pace_pct}% <span class="muted">(band +-${r.band_pct}%)</span>`}</td>` +
         `<td class="text ${cls}">${esc(r.flag)}</td><td>${select}</td></tr>`;
     }).join("");
   document.querySelectorAll(".status-change").forEach((s) => (s.onchange = async () => {
@@ -329,24 +330,29 @@ function renderMethods(m) {
         `<td>${r.days_judged}</td><td>${r.mean_error_pp ?? ""}</td><td>${r.false_alarm_days} (${r.false_alarm_pct ?? ""}%)</td>` +
         `<td class="text">${m.recommended[r.channel] === r.method ? "yes" : ""}</td></tr>`;
     }).join("") : `<tr><td class="text" colspan="7">No completed campaigns yet, so there is nothing to back-test.</td></tr>`);
-  renderByWeek(m.by_campaign_week, label);
+  renderFlagRates(m, label);
 }
 
-function renderByWeek(rows, label) {
-  $("explain-by-week").textContent = rows.length ?
-    "The same false alarms, all channels together, by how far into the campaign the check is made. Pace compares " +
-    "totals to date, so one uneven day moves it less as the totals grow; a flag early in a campaign is weaker evidence " +
-    "than one in its last week." : "";
-  const head = ["Days into the campaign", "Method", "Days judged", "False-alarm days"];
-  $("by-week-table").innerHTML = rows.length ? `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
-    rows.map((r) => `<tr><td class="text">${r.days}</td><td class="text">${label[r.method]}</td><td>${r.days_judged}</td>` +
-      `<td>${r.false_alarm_days} (${r.false_alarm_pct}%)</td></tr>`).join("") : "";
+function renderFlagRates(m, label) {
+  const rows = m.flag_rates;
+  const band = { fixed: "Fixed +-10%", tapered: "Tapered" };
+  $("explain-flag-rates").textContent = rows.length ?
+    "The same replay, all channels together, split by how far into the campaign the check is made. Pace compares " +
+    "totals to date, so early on one uneven day moves it a lot. False alarms: share of days flagged although the " +
+    `campaign ended on budget. Caught: share of days flagged in a replay where the campaign ended ${m.miss_pct}% over ` +
+    "(or under) budget. A wider early band raises fewer false alarms and catches fewer real misses." : "";
+  const head = ["Days into the campaign", "Spread", "Band", "Days judged", "False alarms", "Overspend caught", "Underspend caught"];
+  $("flag-rates-table").innerHTML = rows.length ? `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
+    rows.map((r) => `<tr><td class="text">${r.days}</td><td class="text">${label[r.method]}</td>` +
+      `<td class="text">${band[r.band_rule]}</td><td>${r.days_judged}</td><td>${r.false_alarm_pct}%</td>` +
+      `<td>${r.overspend_caught_pct}%</td><td>${r.underspend_caught_pct}%</td></tr>`).join("") : "";
 }
 
 function renderReport(r) {
   $("report-week").textContent = `${r.week} (${r.week_start} to ${r.week_end}), compared with ${r.comparison_label}, ` +
-    `budget spread: ${r.pacing_method}`;
-  const q = new URLSearchParams({ account: state.account, week: r.week, method: state.method, compare: state.compare });
+    `budget spread: ${r.pacing_method}, pace band: ${r.band_rule}`;
+  const q = new URLSearchParams({ account: state.account, week: r.week, method: state.method, band: state.band,
+    compare: state.compare });
   $("dl-csv").href = `/api/report.csv?${q}`;
   $("dl-xlsx").href = `/api/report.xlsx?${q}`;
   $("report-lines").innerHTML = r.explanations.map((l) => `<li>${esc(l)}</li>`).join("");

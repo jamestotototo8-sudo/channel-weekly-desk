@@ -61,7 +61,7 @@ def _change(new, old) -> float | None:
 
 
 def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = None,
-                  method: str = "straight_line", compare: str = "previous_week") -> dict:
+                  method: str = "straight_line", compare: str = "previous_week", band_rule: str = "fixed") -> dict:
     acc = conn.execute("SELECT * FROM accounts WHERE key = ?", (account,)).fetchone()
     if acc is None:
         raise ValueError(f"unknown account '{account}'")
@@ -117,7 +117,7 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
         blended[f"{k}_change_pct"] = _change(blended_now[k], blended_prev[k])
 
     campaigns = [pacing.campaign_pacing(conn, c, min(dt.date.fromisoformat(week_dates(week)[1]),
-                                                     pacing.last_data_date(conn, account)), method)
+                                                     pacing.last_data_date(conn, account)), method, band_rule)
                  for c in plan.list_campaigns(conn, account)
                  if c["status"] != "cancelled" and c["start_date"] <= week_dates(week)[1]
                  and c["end_date"] >= week_dates(week)[0]]
@@ -125,6 +125,7 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
     report = {
         "account": account, "label": acc["label"], "currency": acc["currency"], "week": week,
         "week_start": start, "week_end": end, "previous_week": prev, "pacing_method": method,
+        "band_rule": band_rule,
         "compare": compare, "comparison_weeks": base,
         "comparison_label": "the week before" if len(base) == 1 else f"the average week of {base[0]} to {base[-1]}",
         "channels": channels, "blended": blended, "campaigns": campaigns,
@@ -213,7 +214,7 @@ def to_csv(r: dict) -> str:
     w = csv.writer(buf)
     w.writerow([safe_text(f"Weekly report {r['week']} ({r['week_start']} to {r['week_end']}), "
                           f"{r['label']}, amounts in {r['currency']}, budget spread: {r['pacing_method']}, "
-                          f"compared with {r['comparison_label']}")])
+                          f"pace band: {r['band_rule']}, compared with {r['comparison_label']}")])
     w.writerow([h for _, h in CHANNEL_COLUMNS])
     for row in r["channels"]:
         w.writerow([_cell(row, k) for k, _ in CHANNEL_COLUMNS])
@@ -253,7 +254,7 @@ def to_xlsx(r: dict) -> bytes:
     ws.append([safe_text(f"Weekly report {r['week']} ({r['week_start']} to {r['week_end']})")])
     ws["A1"].font = Font(bold=True, size=13)
     ws.append([safe_text(f"Account: {r['label']}; amounts in {r['currency']}; "
-                         f"budget spread: {r['pacing_method']}; compared with {r['comparison_label']}")])
+                         f"budget spread: {r['pacing_method']}; pace band: {r['band_rule']}; compared with {r['comparison_label']}")])
     ws.append([])
     ws.append(["Blended (all paid channels vs business-wide outcomes)", "This week", "Comparison", "Change %"])
     for key, label in BLENDED_ROWS:

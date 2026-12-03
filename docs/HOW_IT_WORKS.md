@@ -88,7 +88,8 @@ and there are two methods (`desk/spread.py`; the page has a selector):
 Then for either method:
 
 - **pace** = spend to date / budget to date
-- flag: over 110% "ahead of plan", under 90% "behind plan", otherwise "on pace";
+- flag, with the default fixed band: over 110% "ahead of plan", under 90% "behind plan",
+  otherwise "on pace" (the tapered band below changes the 10%);
   "over budget" once spend passes the whole budget; "data missing for k of n days" when some
   elapsed days have no rows.
 
@@ -153,6 +154,42 @@ partial; each full week gets 700; 300 + 4 x 700 = 3,100.
 
 **ISO weeks** run Monday to Sunday and are named by the year that owns their Thursday. So
 31 Dec 2023 (Sunday) is 2023-W52, 1 Jan 2024 is 2024-W01, and 30 Dec 2024 is already 2025-W01.
+
+### How wide "on pace" is: fixed or tapered band (`pacing.pace_band`)
+
+A campaign is on pace while its pace (spend to date / expected to date) is within a band around
+100%. Two rules:
+
+- **Fixed**: +-10% every day.
+- **Tapered**: +-10% x sqrt(campaign days / days elapsed). In a 28-day month: day 7 gets
+  10 x sqrt(28 / 7) = +-20%, day 14 gets 10 x sqrt(2) = +-14.1%, day 28 gets +-10%.
+
+Why a square root: a total of n days that each wobble independently wobbles, relative to its
+size, about 1 / sqrt(n) as much as one day. So early in a month the same everyday wobble moves
+the pace a lot, and a band that narrows with the days elapsed asks for the same strength of
+evidence on every day.
+
+A band is only half the story; a wide one never raises a false alarm and never catches anything.
+So the back-test replays each completed campaign three ways: as it was (ended exactly on budget:
+any flag is a false alarm), and as if it had ended 20% over or 20% under budget with the same
+daily shape (a flag is a catch). Hand-checked case (`test_flag_rates_by_hand`): 14 days, 60 a day
+in week 1 and 140 a day in week 2, 1,400 in all.
+
+| day | spent so far | expected (k/14) | pace | tapered band | pace if 20% over | pace if 20% under |
+|---|---|---|---|---|---|---|
+| 10 | 840 = 60.0% | 71.4% | 84.0% | 10 x sqrt(14/10) = 11.83 | 100.8% | 67.2% |
+| 11 | 980 = 70.0% | 78.6% | 89.1% | 11.28 | 106.9% | 71.3% |
+| 12 | 1,120 = 80.0% | 85.7% | 93.3% | 10.80 | 112.0% | 74.7% |
+
+On day 11 the fixed band flags "behind" (89.1 < 90) although the month ends on budget; the
+tapered band does not (89.1 > 100 - 11.28 = 88.72). Over days 7-13 the fixed band raises 5 false
+alarms and the tapered band 4. Both catch the 20% overspend on days 12 and 13 only (112.0 is above
+110 and above 110.80), and the 20% underspend on all 7 days.
+
+On the real sample (README, Results) the tapered band cut false alarms in days 7-13 by about
+15 points and caught 10 to 20 points fewer real misses. Fixed is the default: it is the rule a
+budget owner expects. Tapered is right when false alarms cost more than a week's delay, for
+example when every flag triggers a call with an agency.
 
 ## 4. Importing a file
 
@@ -258,6 +295,9 @@ The CSV and .xlsx contain the same numbers as the page. Text that starts with `=
   50 impressions count as much as a day with 1 million.
 - *What stops double counting?* The key (account, date, channel) is unique in the database, and
   the importer compares values before loading.
+- *Why not just widen the band?* Because it also hides real overspends. The back-test shows both
+  sides: the tapered band removes about 15 points of false alarms early in the month and catches
+  10 to 20 points fewer real 20% misses.
 - *Why not always use the weekday method?* It needs 8 weeks of history, it is harder to check
   by hand, and on this data it made no real difference. The back-test table shows per channel
   whether it would.

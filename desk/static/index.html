@@ -19,6 +19,9 @@
     <label>Budget spread <select id="method">
       <option value="straight_line">Straight line (every day equal)</option>
       <option value="weekday">Weekday-weighted (from 8 weeks of history)</option></select></label>
+    <label>Pace band <select id="band">
+      <option value="fixed">Fixed (+-10% every day)</option>
+      <option value="tapered">Tapered (wider early, +-10% on the last day)</option></select></label>
     <span id="status" class="muted"></span>
   </div>
 </header>
@@ -106,8 +109,8 @@
     <h2>Which budget spread fits this account</h2>
     <p class="explain" id="explain-methods"></p>
     <div class="table-wrap"><table id="method-table"></table></div>
-    <p class="explain" id="explain-by-week"></p>
-    <div class="table-wrap"><table id="by-week-table"></table></div>
+    <p class="explain" id="explain-flag-rates"></p>
+    <div class="table-wrap"><table id="flag-rates-table"></table></div>
   </section>
 
   <section class="grid2">

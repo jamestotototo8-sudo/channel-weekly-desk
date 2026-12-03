@@ -10,8 +10,9 @@ Sections:
 2. Ratio of sums vs mean of daily ratios: how far the common spreadsheet shortcut is
    from the correct figure, per metric, on each account.
 3. Withheld metric cells: share of channel-week cells where a metric is not computable, and why.
-4. Budget spread back-test: straight line vs weekday-weighted on the completed
-   illustrative monthly campaigns (false-alarm days and mean error).
+4. Pacing back-test on the completed illustrative monthly campaigns: straight line vs
+   weekday-weighted spread (false-alarm days, mean error), and fixed vs tapered pace band
+   (false alarms against caught over/underspends, by how far into the campaign).
 5. Timing: sample load throughput and API latency through the FastAPI TestClient.
 """
 from __future__ import annotations
@@ -102,9 +103,9 @@ def spread_backtest() -> str:
         plan.build_demo_plan(conn, acc["key"])
         per_channel = backtest.compare_methods(conn, acc["key"])
         chosen = backtest.recommend(per_channel)
-        by_week += [[acc["key"], r["method"], r["days"], r["days_judged"],
-                     f"{r['false_alarm_days']} ({r['false_alarm_pct']}%)"]
-                    for r in backtest.alarms_by_campaign_week(conn, acc["key"])]
+        by_week += [[acc["key"], r["method"], r["band_rule"], r["days"], r["days_judged"],
+                     f"{r['false_alarm_pct']}%", f"{r['overspend_caught_pct']}%", f"{r['underspend_caught_pct']}%"]
+                    for r in backtest.flag_rates(conn, acc["key"])]
         for method in ("straight_line", "weekday"):
             rs = [r for r in per_channel if r["method"] == method]
             days = sum(r["days_judged"] for r in rs)
@@ -117,8 +118,11 @@ def spread_backtest() -> str:
             + md_table(["account", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], shapes) + "\n\n"
             + md_table(["account", "method", "channels", "campaign-days judged", "mean error (pp)",
                         "false-alarm days", "channels where recommended"], rows)
-            + "\n\nFalse-alarm days by how far into the campaign the check is made (all channels):\n\n"
-            + md_table(["account", "method", "days into the campaign", "days judged", "false-alarm days"], by_week))
+            + "\n\nFlag rates by band rule and how far into the campaign the check is made (all channels). "
+              f"Caught = days flagged ahead (behind) in a replay where the campaign ended {backtest.MISS:.0%} over "
+              "(under) budget with the same daily shape. Tapered band = +-10% x sqrt(campaign days / days elapsed).\n\n"
+            + md_table(["account", "spread", "band", "days into the campaign", "days judged", "false alarms",
+                        "overspend caught", "underspend caught"], by_week))
 
 
 def timing(repeats: int) -> str:

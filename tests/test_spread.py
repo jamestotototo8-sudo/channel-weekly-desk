@@ -138,26 +138,55 @@ def test_recommend_needs_a_clear_gain():
     assert backtest.recommend(rows) == {"tiktok": "weekday", "meta_other": "straight_line"}
 
 
-def test_alarms_by_campaign_week_by_hand(conn):
+def test_flag_rates_by_hand(conn):
     """Synthetic: no history (so the weekday method falls back to the straight line and scores the same),
-    a 14-day campaign Mon 4 to Sun 17 March that spends 50 a day in week 1 and 150 a day in week 2 (1,400).
-    Straight line: day k expects k/14 of the total. Actual share after day k (k >= 7) is (350 + 150(k-7)) / 1,400.
-        day 7:  25.0% vs 50.0% -> pace 50.0%   alarm
-        day 8:  35.7% vs 57.1% -> 62.5%        alarm
-        day 9:  46.4% vs 64.3% -> 72.2%        alarm
-        day 10: 57.1% vs 71.4% -> 80.0%        alarm
-        day 11: 67.9% vs 78.6% -> 86.4%        alarm
-        day 12: 78.6% vs 85.7% -> 91.7%        on pace
-        day 13: 89.3% vs 92.9% -> 96.2%        on pace
-        day 14: 100%  vs 100%  -> 100%         on pace
-    -> days 7-13: 5 of 7 alarms (71.4%); days 14-20: 0 of 1."""
+    a 14-day campaign Mon 4 to Sun 17 March that spends 60 a day in week 1 and 140 a day in week 2 (1,400).
+    Day k expects k/14 of the total; actual share after day k (k >= 7) is (420 + 140(k-7)) / 1,400.
+    Tapered band on day k = 10 x sqrt(14 / k).
+
+        day  actual  expected  pace    tapered band  pace x1.2  pace x0.8
+        7    30.0%   50.0%     60.0%   14.14         72.0       48.0
+        8    40.0%   57.1%     70.0%   13.23         84.0       56.0
+        9    50.0%   64.3%     77.8%   12.47         93.3       62.2
+        10   60.0%   71.4%     84.0%   11.83         100.8      67.2
+        11   70.0%   78.6%     89.1%   11.28         106.9      71.3
+        12   80.0%   85.7%     93.3%   10.80         112.0      74.7
+        13   90.0%   92.9%     96.9%   10.38         116.3      77.5
+        14   100%    100%      100%    10.00         120.0      80.0
+
+    False alarms in days 7-13: fixed flags days 7-11 (89.1 < 90) = 5; tapered stops at day 10
+    (89.1 > 100 - 11.28 = 88.72) = 4.  Overspend (x1.2) caught in days 7-13: days 12 and 13 under both
+    (112.0 > 110.80).  Underspend (x0.8) caught on all 7 days under both.  Day 14: no false alarm,
+    both misses caught."""
     lines = ["date,channel,spend,impressions,clicks,currency"]
-    lines += [f"{D(2024, 3, 4) + dt.timedelta(days=i)},tiktok,{50 if i < 7 else 150}.00,1000,10,USD" for i in range(14)]
+    lines += [f"{D(2024, 3, 4) + dt.timedelta(days=i)},tiktok,{60 if i < 7 else 140}.00,1000,10,USD" for i in range(14)]
     importer.import_file(conn, "ramp.csv", "\n".join(lines).encode(), account="acme")
     cid = plan.create_campaign(conn, account="acme", name="TikTok ramp", channel="tiktok", budget=1400,
                                start_date="2024-03-04", end_date="2024-03-17", owner="A", status="active")
     plan.change_status(conn, cid, "completed")
-    rows = backtest.alarms_by_campaign_week(conn, "acme")
-    assert [(r["method"], r["days"], r["days_judged"], r["false_alarm_days"], r["false_alarm_pct"]) for r in rows] == [
-        ("straight_line", "7-13", 7, 5, 71.4), ("straight_line", "14-20", 1, 0, 0.0),
-        ("weekday", "7-13", 7, 5, 71.4), ("weekday", "14-20", 1, 0, 0.0)]
+    got = [(r["method"], r["band_rule"], r["days"], r["days_judged"], r["false_alarm_pct"],
+            r["overspend_caught_pct"], r["underspend_caught_pct"]) for r in backtest.flag_rates(conn, "acme")]
+    per_method = [("fixed", "7-13", 7, 71.4, 28.6, 100.0), ("fixed", "14-20", 1, 0.0, 100.0, 100.0),
+                  ("tapered", "7-13", 7, 57.1, 28.6, 100.0), ("tapered", "14-20", 1, 0.0, 100.0, 100.0)]
+    assert got == [(m, *row) for m in ("straight_line", "weekday") for row in per_method]
+
+
+def test_pace_band_by_hand():
+    assert pacing.pace_band("fixed", 3, 30) == 10.0
+    # a quarter of the way in: 10 x sqrt(4) = 20; half way: 10 x sqrt(2) = 14.14; last day: 10
+    assert pacing.pace_band("tapered", 7, 28) == pytest.approx(20.0)
+    assert pacing.pace_band("tapered", 14, 28) == pytest.approx(14.142, abs=1e-3)
+    assert pacing.pace_band("tapered", 28, 28) == pytest.approx(10.0)
+    with pytest.raises(ValueError, match="fixed, tapered"):
+        pacing.pace_band("loose", 1, 2)
+
+
+def test_tapered_band_in_campaign_pacing(two_weeks):
+    conn, c = two_weeks
+    # straight line, day 5 of 14: pace 77.8% (see above). Tapered band 10 x sqrt(14 / 5) = 16.7%,
+    # and 77.8 < 100 - 16.7 = 83.3, so it is still behind plan, now with the band shown
+    p = pacing.campaign_pacing(conn, c, band_rule="tapered")
+    assert (p["pace_pct"], p["band_pct"], p["flag"]) == (77.8, 16.7, "behind plan")
+    # a pace of 85% on the same day: behind under the fixed band, on pace under the tapered one
+    assert pacing.pace_flag(85.0, pacing.pace_band("fixed", 5, 14)) == "behind plan"
+    assert pacing.pace_flag(85.0, pacing.pace_band("tapered", 5, 14)) == "on pace"

@@ -82,43 +82,67 @@ Weekday weights of all paid spend over the whole sample (1.000 = an average day)
 | brand-cea862c0 | straight_line | 5 | 369 | 11.91 | 190 (51.5%) | 5 of 5 |
 | brand-cea862c0 | weekday | 5 | 369 | 12.02 | 196 (53.1%) | 0 of 5 |
 
-False-alarm days by how far into the campaign the check is made (all channels):
+Flag rates by band rule and how far into the campaign the check is made (all channels). Caught = days flagged ahead (behind) in a replay where the campaign ended 20% over (under) budget with the same daily shape. Tapered band = +-10% x sqrt(campaign days / days elapsed).
 
-| account | method | days into the campaign | days judged | false-alarm days |
-|---|---|---|---|---|
-| brand-3340d86d | straight_line | 7-13 | 210 | 146 (69.5%) |
-| brand-3340d86d | straight_line | 14-20 | 210 | 135 (64.3%) |
-| brand-3340d86d | straight_line | 21-27 | 210 | 83 (39.5%) |
-| brand-3340d86d | straight_line | 28 on | 105 | 6 (5.7%) |
-| brand-3340d86d | weekday | 7-13 | 210 | 142 (67.6%) |
-| brand-3340d86d | weekday | 14-20 | 210 | 134 (63.8%) |
-| brand-3340d86d | weekday | 21-27 | 210 | 82 (39.0%) |
-| brand-3340d86d | weekday | 28 on | 105 | 6 (5.7%) |
-| brand-ac9965a4 | straight_line | 7-13 | 182 | 127 (69.8%) |
-| brand-ac9965a4 | straight_line | 14-20 | 182 | 104 (57.1%) |
-| brand-ac9965a4 | straight_line | 21-27 | 182 | 51 (28.0%) |
-| brand-ac9965a4 | straight_line | 28 on | 91 | 1 (1.1%) |
-| brand-ac9965a4 | weekday | 7-13 | 182 | 132 (72.5%) |
-| brand-ac9965a4 | weekday | 14-20 | 182 | 102 (56.0%) |
-| brand-ac9965a4 | weekday | 21-27 | 182 | 53 (29.1%) |
-| brand-ac9965a4 | weekday | 28 on | 91 | 1 (1.1%) |
-| brand-cea862c0 | straight_line | 7-13 | 105 | 74 (70.5%) |
-| brand-cea862c0 | straight_line | 14-20 | 105 | 63 (60.0%) |
-| brand-cea862c0 | straight_line | 21-27 | 105 | 48 (45.7%) |
-| brand-cea862c0 | straight_line | 28 on | 54 | 5 (9.3%) |
-| brand-cea862c0 | weekday | 7-13 | 105 | 80 (76.2%) |
-| brand-cea862c0 | weekday | 14-20 | 105 | 63 (60.0%) |
-| brand-cea862c0 | weekday | 21-27 | 105 | 49 (46.7%) |
-| brand-cea862c0 | weekday | 28 on | 54 | 4 (7.4%) |
+| account | spread | band | days into the campaign | days judged | false alarms | overspend caught | underspend caught |
+|---|---|---|---|---|---|---|---|
+| brand-3340d86d | straight_line | fixed | 7-13 | 210 | 69.5% | 48.6% | 84.8% |
+| brand-3340d86d | straight_line | fixed | 14-20 | 210 | 64.3% | 43.3% | 91.0% |
+| brand-3340d86d | straight_line | fixed | 21-27 | 210 | 39.5% | 59.5% | 94.3% |
+| brand-3340d86d | straight_line | fixed | 28 on | 105 | 5.7% | 93.3% | 100.0% |
+| brand-3340d86d | straight_line | tapered | 7-13 | 210 | 55.2% | 36.2% | 71.0% |
+| brand-3340d86d | straight_line | tapered | 14-20 | 210 | 49.5% | 39.0% | 85.7% |
+| brand-3340d86d | straight_line | tapered | 21-27 | 210 | 33.3% | 56.2% | 93.8% |
+| brand-3340d86d | straight_line | tapered | 28 on | 105 | 5.7% | 93.3% | 100.0% |
+| brand-3340d86d | weekday | fixed | 7-13 | 210 | 67.6% | 48.1% | 85.7% |
+| brand-3340d86d | weekday | fixed | 14-20 | 210 | 63.8% | 41.9% | 91.0% |
+| brand-3340d86d | weekday | fixed | 21-27 | 210 | 39.0% | 60.0% | 94.8% |
+| brand-3340d86d | weekday | fixed | 28 on | 105 | 5.7% | 93.3% | 100.0% |
+| brand-3340d86d | weekday | tapered | 7-13 | 210 | 56.2% | 37.1% | 71.0% |
+| brand-3340d86d | weekday | tapered | 14-20 | 210 | 50.0% | 39.0% | 85.2% |
+| brand-3340d86d | weekday | tapered | 21-27 | 210 | 33.3% | 55.2% | 93.8% |
+| brand-3340d86d | weekday | tapered | 28 on | 105 | 4.8% | 93.3% | 100.0% |
+| brand-ac9965a4 | straight_line | fixed | 7-13 | 182 | 69.8% | 50.0% | 81.3% |
+| brand-ac9965a4 | straight_line | fixed | 14-20 | 182 | 57.1% | 66.5% | 80.2% |
+| brand-ac9965a4 | straight_line | fixed | 21-27 | 182 | 28.0% | 82.4% | 88.5% |
+| brand-ac9965a4 | straight_line | fixed | 28 on | 91 | 1.1% | 100.0% | 100.0% |
+| brand-ac9965a4 | straight_line | tapered | 7-13 | 182 | 53.3% | 40.7% | 68.1% |
+| brand-ac9965a4 | straight_line | tapered | 14-20 | 182 | 46.2% | 58.8% | 74.2% |
+| brand-ac9965a4 | straight_line | tapered | 21-27 | 182 | 23.6% | 80.2% | 86.3% |
+| brand-ac9965a4 | straight_line | tapered | 28 on | 91 | 1.1% | 100.0% | 100.0% |
+| brand-ac9965a4 | weekday | fixed | 7-13 | 182 | 72.5% | 48.4% | 81.9% |
+| brand-ac9965a4 | weekday | fixed | 14-20 | 182 | 56.0% | 64.8% | 80.8% |
+| brand-ac9965a4 | weekday | fixed | 21-27 | 182 | 29.1% | 83.0% | 88.5% |
+| brand-ac9965a4 | weekday | fixed | 28 on | 91 | 1.1% | 100.0% | 100.0% |
+| brand-ac9965a4 | weekday | tapered | 7-13 | 182 | 52.2% | 40.7% | 68.7% |
+| brand-ac9965a4 | weekday | tapered | 14-20 | 182 | 45.1% | 58.2% | 75.3% |
+| brand-ac9965a4 | weekday | tapered | 21-27 | 182 | 24.2% | 80.2% | 86.3% |
+| brand-ac9965a4 | weekday | tapered | 28 on | 91 | 1.1% | 100.0% | 100.0% |
+| brand-cea862c0 | straight_line | fixed | 7-13 | 105 | 70.5% | 80.0% | 55.2% |
+| brand-cea862c0 | straight_line | fixed | 14-20 | 105 | 60.0% | 80.0% | 61.9% |
+| brand-cea862c0 | straight_line | fixed | 21-27 | 105 | 45.7% | 80.0% | 81.0% |
+| brand-cea862c0 | straight_line | fixed | 28 on | 54 | 9.3% | 94.4% | 100.0% |
+| brand-cea862c0 | straight_line | tapered | 7-13 | 105 | 55.2% | 66.7% | 35.2% |
+| brand-cea862c0 | straight_line | tapered | 14-20 | 105 | 53.3% | 71.4% | 58.1% |
+| brand-cea862c0 | straight_line | tapered | 21-27 | 105 | 40.0% | 78.1% | 76.2% |
+| brand-cea862c0 | straight_line | tapered | 28 on | 54 | 9.3% | 94.4% | 100.0% |
+| brand-cea862c0 | weekday | fixed | 7-13 | 105 | 76.2% | 80.0% | 50.5% |
+| brand-cea862c0 | weekday | fixed | 14-20 | 105 | 60.0% | 79.0% | 61.9% |
+| brand-cea862c0 | weekday | fixed | 21-27 | 105 | 46.7% | 80.0% | 80.0% |
+| brand-cea862c0 | weekday | fixed | 28 on | 54 | 7.4% | 94.4% | 100.0% |
+| brand-cea862c0 | weekday | tapered | 7-13 | 105 | 56.2% | 66.7% | 34.3% |
+| brand-cea862c0 | weekday | tapered | 14-20 | 105 | 54.3% | 71.4% | 57.1% |
+| brand-cea862c0 | weekday | tapered | 21-27 | 105 | 41.0% | 78.1% | 75.2% |
+| brand-cea862c0 | weekday | tapered | 28 on | 54 | 7.4% | 94.4% | 100.0% |
 
 ## 5. Timing
 
 | what | runs | median | other |
 |---|---|---|---|
-| load sample through the importer (wide CSV -> long rows -> SQLite) | 10 | 49.9 ms | 81,190 rows/s (4052 rows) |
-| GET /api/dashboard (all weeks) | 40 | 20.8 ms | p95 23.9 ms |
-| GET /api/dashboard (one channel, one week) | 40 | 10.1 ms | p95 10.9 ms |
-| GET /api/report.xlsx | 40 | 18.9 ms | p95 21.3 ms |
-| GET /api/ratio-gap | 40 | 5.2 ms | p95 5.9 ms |
+| load sample through the importer (wide CSV -> long rows -> SQLite) | 10 | 46.1 ms | 87,978 rows/s (4052 rows) |
+| GET /api/dashboard (all weeks) | 40 | 20.8 ms | p95 23.0 ms |
+| GET /api/dashboard (one channel, one week) | 40 | 10.2 ms | p95 10.8 ms |
+| GET /api/report.xlsx | 40 | 18.6 ms | p95 20.3 ms |
+| GET /api/ratio-gap | 40 | 5.4 ms | p95 5.7 ms |
 
 Measured with Python 3.12.14 on Darwin arm64; timings vary by machine.

@@ -33,7 +33,9 @@ which numbers can be trusted. Hand-built sheets go wrong in a few predictable wa
   and revenue) are shown, labelled as such.
 - Pacing needs an expected spend to date. Two methods: a straight line, and weekday weights
   learned from the channel's previous 8 weeks. A back-test on completed campaigns shows, per
-  channel, whether the weekday method earns its extra complexity.
+  channel, whether the weekday method earns its extra complexity. The on-pace band is either a
+  fixed +-10% or a tapered band that is wider early; the back-test weighs false alarms against
+  real over- and underspends caught.
 - The weekly report compares with the week before or with the trailing 4-week average.
 - The importer previews a file before loading it, maps the file's columns, rejects bad rows with a reason, treats an identical
   re-imported row as a duplicate, refuses a row that would silently overwrite a loaded day with
@@ -161,18 +163,36 @@ landed exactly on budget. Splitting them by how far into the month the check is 
 With a fixed +-10% band, a "behind" or "ahead" flag in the second week of a month is wrong more
 often than right on this data; it starts to mean something in the last week.
 
+**Pace band: fixed vs tapered.** The page can instead use a band that is wider early and narrows
+to +-10% on the last day (+-10% x sqrt(campaign days / days elapsed), so +-20% a quarter of the way
+in). The back-test also replays each campaign as if it had ended 20% over, or 20% under, budget
+with the same daily shape, and counts the days the flag would have caught it. Days 7-13, straight
+line:
+
+| account | false alarms fixed -> tapered | 20% overspend caught | 20% underspend caught |
+|---|---|---|---|
+| brand-3340d86d | 69.5% -> 55.2% | 48.6% -> 36.2% | 84.8% -> 71.0% |
+| brand-ac9965a4 | 69.8% -> 53.3% | 50.0% -> 40.7% | 81.3% -> 68.1% |
+| brand-cea862c0 | 70.5% -> 55.2% | 80.0% -> 66.7% | 55.2% -> 35.2% |
+
+The tapered band removes about 15 points of false alarms and gives up 10 to 20 points of real
+misses caught; from day 28 on the two are identical. It is a trade, not a fix: most early false
+alarms come from spend ramping up inside the month, which no band width separates from real
+under-spending. The default stays fixed; the tapered band suits a reader who would rather hear
+about a problem a week later than chase false ones.
+
 ![Campaign edit form with its change log, and the back-test table comparing the two budget spread methods per channel](docs/plan-and-pacing.png)
 
 **Timing** (median of repeated runs, Python 3.12 on an Apple Silicon Mac; varies by machine):
 
 | what | median |
 |---|---|
-| load the sample through the importer | 49.9 ms (81,190 rows/s, 4,052 rows) |
+| load the sample through the importer | 46.1 ms (87,978 rows/s, 4,052 rows) |
 | `GET /api/dashboard`, all weeks | 20.8 ms |
-| `GET /api/dashboard`, one channel and week | 10.1 ms |
-| `GET /api/report.xlsx` | 18.9 ms |
+| `GET /api/dashboard`, one channel and week | 10.2 ms |
+| `GET /api/report.xlsx` | 18.6 ms |
 
-Tests: `python -m pytest` runs 109 tests, including hand-calculated metric, pacing and report
+Tests: `python -m pytest` runs 112 tests, including hand-calculated metric, pacing and report
 values with the working written in comments.
 
 ## How to run
@@ -187,7 +207,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 Then open http://127.0.0.1:8000/. The first start creates `desk.sqlite3` and loads the sample
 and the illustrative plan (`--reset` starts again, `--port` changes the port).
 
-On the page: pick an account, channel, week and budget spread method (clicking a channel bar or
+On the page: pick an account, channel, week, budget spread method and pace band (clicking a channel bar or
 a week also filters); compare the two spread methods in the back-test table; edit a campaign
 (the allowed fields depend on its status) and read its change log; preview and then import
 `data/sample/messy_meta_export.csv` to see the reconciliation, download the rejected rows, and
@@ -217,7 +237,8 @@ Other commands:
   not converted.
 - **Two spread shapes only.** Budgets are spread evenly or by weekday weights from the 8 weeks
   before a campaign. There is no seasonal or within-month profile (paydays, Black Friday), which
-  is where most of the pacing error in the back-test comes from.
+  is where most of the pacing error in the back-test comes from. The committed sample covers 26
+  weeks, so a profile from the same month last year cannot be learned or tested on it.
 - Dates must be ISO (YYYY-MM-DD), real spreadsheet dates, or a day-first/month-first format
   chosen on upload; ambiguous dates are rejected rather than guessed.
 - Single-user local tool: one SQLite file, no login, uploads capped at 5 MB. The change log's

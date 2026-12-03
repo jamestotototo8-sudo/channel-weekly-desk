@@ -148,15 +148,30 @@ def test_pacing_method_changes_budget_to_date_but_not_spend(client):
     assert "budget spread: weekday" in rep.splitlines()[0]
 
 
+def test_band_rule_changes_flags_not_pace(client):
+    base = {"account": ACC}
+    fixed = client.get("/api/campaigns", params=base).json()
+    tapered = client.get("/api/campaigns", params=dict(base, band="tapered")).json()
+    assert [c["pace_pct"] for c in fixed] == [c["pace_pct"] for c in tapered]
+    for f, t in zip(fixed, tapered):
+        if f["pace_pct"] is not None:
+            assert f["band_pct"] == 10.0 and t["band_pct"] >= 10.0
+    r = client.get("/api/campaigns", params=dict(base, band="loose"))
+    assert r.status_code == 400 and r.json()["error"].startswith("band rule must be one of")
+    rep = client.get("/api/report.csv", params=dict(base, band="tapered")).text
+    assert "pace band: tapered" in rep.splitlines()[0]
+
+
 def test_pacing_methods_backtest_endpoint(client):
     body = client.get("/api/pacing-methods", params={"account": ACC}).json()
     methods = {(r["channel"], r["method"]) for r in body["rows"]}
     assert ("tiktok", "straight_line") in methods and ("tiktok", "weekday") in methods
     assert set(body["recommended"]) == {r["channel"] for r in body["rows"]}
-    # every judged day appears once in the by-campaign-week split, per method
+    # every judged day appears once in the flag-rate split, per method and band rule
     for method in ("straight_line", "weekday"):
-        assert (sum(r["days_judged"] for r in body["by_campaign_week"] if r["method"] == method)
-                == sum(r["days_judged"] for r in body["rows"] if r["method"] == method))
+        for band in ("fixed", "tapered"):
+            assert (sum(r["days_judged"] for r in body["flag_rates"] if (r["method"], r["band_rule"]) == (method, band))
+                    == sum(r["days_judged"] for r in body["rows"] if r["method"] == method))
     assert client.get("/api/pacing-methods", params={"account": "nope"}).status_code == 404
 
 

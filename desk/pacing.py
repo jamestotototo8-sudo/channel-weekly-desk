@@ -6,15 +6,43 @@ A week's budget for a channel is the sum, over its campaigns, of the budget expe
 for the campaign days inside that week. Weeks are ISO weeks, Monday to Sunday, named like
 2024-W01; the ISO year can differ from the calendar year at a year end
 (2024-12-30 is in 2025-W01).
+
+A campaign is "on pace" while spend to date is within a band around the expected spend to date.
+Two band rules:
+
+* fixed: +-10% on every day.
+* tapered: +-10% x sqrt(campaign days / days elapsed), so +-20% a quarter of the way in and
+  +-10% on the last day. A total of n days wobbles less, relative to its size, as n grows (for
+  independent days, like 1 / sqrt(n)), so early in a flight the same wobble is no evidence of
+  over- or under-spending. backtest.flag_rates shows what each rule costs and catches.
 """
 from __future__ import annotations
 
 import datetime as dt
+import math
 import sqlite3
 
 from . import spread
 
 ON_PACE_BAND = 10.0  # percent either side of the expected spend to date
+BAND_RULES = ("fixed", "tapered")
+
+
+def pace_band(rule: str, days_elapsed: int, days_total: int) -> float:
+    """Half-width of the on-pace band, in percent of the expected spend to date."""
+    if rule not in BAND_RULES:
+        raise ValueError(f"band rule must be one of: {', '.join(BAND_RULES)}")
+    if rule == "fixed":
+        return ON_PACE_BAND
+    return ON_PACE_BAND * math.sqrt(days_total / days_elapsed)
+
+
+def pace_flag(pace_pct: float, band: float) -> str:
+    if pace_pct > 100 + band:
+        return "ahead of plan"
+    if pace_pct < 100 - band:
+        return "behind plan"
+    return "on pace"
 
 
 def iso_week(d: dt.date | str) -> str:
@@ -38,7 +66,7 @@ def last_data_date(conn: sqlite3.Connection, account: str) -> dt.date | None:
 
 
 def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = None,
-                    method: str = "straight_line") -> dict:
+                    method: str = "straight_line", band_rule: str = "fixed") -> dict:
     """Where a campaign stands on `as_of` (default: the account's last day with data)."""
     weights, method_note = spread.campaign_weights(conn, c, method)
     as_of = as_of or last_data_date(conn, c["account"]) or dt.date.today()
@@ -46,6 +74,7 @@ def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = N
     total_days = (end - start).days + 1
     upto = min(end, as_of)
     elapsed = max(0, (upto - start).days + 1)
+    band = pace_band(band_rule, max(1, elapsed), total_days)
     spend, data_days = conn.execute(
         "SELECT COALESCE(SUM(spend), 0), COUNT(DISTINCT date) FROM channel_daily "
         "WHERE account = ? AND channel = ? AND date BETWEEN ? AND ?",
@@ -60,21 +89,15 @@ def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = N
         "days_total": total_days, "days_elapsed": elapsed, "days_with_data": data_days,
         "spend_pct_of_budget": round(spend / c["budget"] * 100, 1),
         "expected_to_date": expected, "remaining": round(c["budget"] - spend, 2),
-        "pace_pct": None, "flag": None, "note": c.get("note", ""),
-        "method": method, "method_note": method_note,
+        "pace_pct": None, "band_pct": None, "flag": None, "note": c.get("note", ""),
+        "method": method, "method_note": method_note, "band_rule": band_rule,
     }
     if elapsed == 0:
         out["flag"] = "not started"
         return out
     out["pace_pct"] = round(spend / expected * 100, 1)
-    if spend > c["budget"]:
-        out["flag"] = "over budget"
-    elif out["pace_pct"] > 100 + ON_PACE_BAND:
-        out["flag"] = "ahead of plan"
-    elif out["pace_pct"] < 100 - ON_PACE_BAND:
-        out["flag"] = "behind plan"
-    else:
-        out["flag"] = "on pace"
+    out["band_pct"] = round(band, 1)
+    out["flag"] = "over budget" if spend > c["budget"] else pace_flag(out["pace_pct"], out["band_pct"])
     if data_days < elapsed:
         out["flag"] += f"; data missing for {elapsed - data_days} of {elapsed} days"
     return out

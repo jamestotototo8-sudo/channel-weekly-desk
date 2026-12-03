@@ -1,17 +1,22 @@
-"""Which budget spread method would have paced past campaigns better.
+"""Replaying completed campaigns to see how well pacing flags would have worked.
 
 For each completed campaign, take the budget to be exactly what was spent in the end
-(a plan whose total was right), and ask how each method's expected-to-date compared
-with the real spend on every day from day 7 on (the first days are too few to judge).
+(a plan whose total was right), and look at every day from day 7 on (the first days are too
+few to judge): the expected share of the total to date under a spread method, and the actual
+share spent to date.
 
-* error (percentage points) = |expected share of the total to date - actual share to date|
-* false alarm = a day the pace flag would have said ahead or behind (outside +-ON_PACE_BAND)
-  although the campaign ended exactly on budget. Every such flag is caused by the
-  spread shape, not by over- or under-spending.
+* error (percentage points) = |expected share to date - actual share to date|
+* false alarm = a day the pace flag would have said ahead or behind although the campaign
+  ended exactly on budget. Every such flag is caused by the spread shape or the band, not by
+  over- or under-spending.
+* caught = in a replay of the same campaign that ended 20% over (or under) its budget, with the
+  same day-to-day shape, a day the flag says ahead (or behind).
 
-The weekday method is recommended for a channel only when it cuts false-alarm days by
-at least MIN_GAIN_PP percentage points; a smaller gain is within noise, and the straight
-line is easier to explain to a budget owner.
+compare_methods: which spread method raises fewer false alarms, per channel. The weekday
+method is recommended only when it cuts false-alarm days by at least MIN_GAIN_PP percentage
+points; a smaller gain is within noise, and the straight line is easier to explain.
+flag_rates: false alarms and caught over/underspends by band rule and how far into the
+campaign the check is made.
 """
 from __future__ import annotations
 
@@ -20,10 +25,11 @@ import sqlite3
 from collections import defaultdict
 
 from . import spread
-from .pacing import ON_PACE_BAND
+from .pacing import BAND_RULES, pace_band, pace_flag
 
 FIRST_JUDGED_DAY = 7
 MIN_GAIN_PP = 5.0
+MISS = 0.2  # replayed campaigns end 20% over or under budget
 
 
 def campaign_days(conn: sqlite3.Connection, c: dict) -> list[tuple[dt.date, float]]:
@@ -35,8 +41,8 @@ def campaign_days(conn: sqlite3.Connection, c: dict) -> list[tuple[dt.date, floa
 
 
 def judged_days(conn: sqlite3.Connection, c: dict, method: str) -> tuple[list[dict], bool] | None:
-    """Each judged day of one campaign as {day, error_pp, alarm}, plus whether the method fell
-    back to the straight line. None when the campaign spent nothing."""
+    """Each judged day of one campaign as {day, days_total, expected_share, actual_share}, plus
+    whether the method fell back to the straight line. None when the campaign spent nothing."""
     daily = campaign_days(conn, c)
     total = sum(s for _, s in daily)
     if total <= 0:
@@ -46,13 +52,18 @@ def judged_days(conn: sqlite3.Connection, c: dict, method: str) -> tuple[list[di
     out, cum = [], 0.0
     for i, (day, s) in enumerate(daily, start=1):
         cum += s
-        if i < FIRST_JUDGED_DAY:
-            continue
-        exp_share = spread.expected(1.0, weights, start, end, start, day)
-        act_share = cum / total
-        out.append({"day": i, "error_pp": abs(exp_share - act_share) * 100,
-                    "alarm": exp_share > 0 and abs(act_share / exp_share * 100 - 100) > ON_PACE_BAND})
+        if i >= FIRST_JUDGED_DAY:
+            out.append({"day": i, "days_total": len(daily), "actual_share": cum / total,
+                        "expected_share": spread.expected(1.0, weights, start, end, start, day)})
     return out, note is not None
+
+
+def flag(d: dict, band_rule: str, spent_vs_budget: float = 1.0) -> str | None:
+    """The pace flag on a judged day if the campaign spent `spent_vs_budget` x its budget in the end."""
+    if d["expected_share"] <= 0:
+        return None
+    pace = d["actual_share"] * spent_vs_budget / d["expected_share"] * 100
+    return pace_flag(pace, pace_band(band_rule, d["day"], d["days_total"]))
 
 
 def completed_campaigns(conn: sqlite3.Connection, account: str) -> list[dict]:
@@ -75,10 +86,12 @@ def compare_methods(conn: sqlite3.Connection, account: str) -> list[dict]:
             a["fallbacks"] += scored[1]
     out = []
     for (channel, method), a in sorted(acc.items()):
-        n, alarms = len(a["days"]), sum(d["alarm"] for d in a["days"])
+        n = len(a["days"])
+        alarms = sum(flag(d, "fixed") not in (None, "on pace") for d in a["days"])
         out.append({
             "channel": channel, "method": method, "campaigns": a["campaigns"], "days_judged": n,
-            "mean_error_pp": round(sum(d["error_pp"] for d in a["days"]) / n, 2) if n else None,
+            "mean_error_pp": round(sum(abs(d["expected_share"] - d["actual_share"]) for d in a["days"]) / n * 100, 2)
+            if n else None,
             "false_alarm_days": alarms,
             "false_alarm_pct": round(alarms / n * 100, 1) if n else None,
             "fell_back_to_straight_line": a["fallbacks"] if method == "weekday" else 0,
@@ -86,24 +99,33 @@ def compare_methods(conn: sqlite3.Connection, account: str) -> list[dict]:
     return out
 
 
-def alarms_by_campaign_week(conn: sqlite3.Connection, account: str) -> list[dict]:
-    """False-alarm share by how far into the campaign the check is made, all channels together.
+def flag_rates(conn: sqlite3.Connection, account: str) -> list[dict]:
+    """Per spread method, band rule and stretch of the campaign (days 7-13, 14-20, 21-27, 28 on),
+    all channels together: share of days with a false alarm, and share of days a real 20%
+    overspend or underspend would have been caught.
 
-    Days are grouped in sevens from the first judged day (days 7-13, 14-20, 21-27, 28 on).
-    Cumulative pace compares growing totals, so one uneven day moves it less as the month goes on;
-    this table shows how fast that happens on real spend."""
-    acc: dict[tuple[str, int], list[bool]] = defaultdict(list)
+    Pace compares totals to date, so early in a campaign one uneven day moves it a lot; a fixed band
+    therefore raises most of its false alarms in the first weeks. A wider early band raises fewer,
+    at the price of catching a real miss later."""
+    acc: dict[tuple[str, str, int], dict] = defaultdict(lambda: {"n": 0, "false": 0, "over": 0, "under": 0})
     for c in completed_campaigns(conn, account):
         for method in spread.METHODS:
             scored = judged_days(conn, c, method)
             for d in scored[0] if scored else []:
-                acc[(method, min(3, (d["day"] - FIRST_JUDGED_DAY) // 7))].append(d["alarm"])
+                for rule in BAND_RULES:
+                    a = acc[(method, rule, min(3, (d["day"] - FIRST_JUDGED_DAY) // 7))]
+                    a["n"] += 1
+                    a["false"] += flag(d, rule) not in (None, "on pace")
+                    a["over"] += flag(d, rule, 1 + MISS) == "ahead of plan"
+                    a["under"] += flag(d, rule, 1 - MISS) == "behind plan"
     out = []
-    for (method, k), alarms in sorted(acc.items()):
+    for (method, rule, k), a in sorted(acc.items()):
         first = FIRST_JUDGED_DAY + 7 * k
-        out.append({"method": method, "days": f"{first}-{first + 6}" if k < 3 else f"{first} on",
-                    "days_judged": len(alarms), "false_alarm_days": sum(alarms),
-                    "false_alarm_pct": round(sum(alarms) / len(alarms) * 100, 1)})
+        out.append({"method": method, "band_rule": rule, "days": f"{first}-{first + 6}" if k < 3 else f"{first} on",
+                    "days_judged": a["n"], "false_alarm_days": a["false"],
+                    "false_alarm_pct": round(a["false"] / a["n"] * 100, 1),
+                    "overspend_caught_pct": round(a["over"] / a["n"] * 100, 1),
+                    "underspend_caught_pct": round(a["under"] / a["n"] * 100, 1)})
     return out
 
 
