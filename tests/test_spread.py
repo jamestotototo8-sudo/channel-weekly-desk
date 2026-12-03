@@ -1,0 +1,138 @@
+"""Budget spread methods on a synthetic, hand-checked fixture.
+
+History: 4 full weeks, Mon 2024-02-05 to Sun 2024-03-03, tiktok spends 100 on each
+weekday and 200 on Saturday and Sunday (900 a week).
+Weights: weekday average 100, weekend average 200, their sum 900.
+    Mon-Fri = 100 / 900 x 7 = 0.7778,  Sat-Sun = 200 / 900 x 7 = 1.5556  (one week sums to 7)
+"""
+import datetime as dt
+
+import pytest
+
+from desk import backtest, importer, pacing, plan, spread
+
+D = dt.date
+
+
+def weekend_heavy(first: dt.date, n_days: int) -> dict[dt.date, float]:
+    return {first + dt.timedelta(days=i): (200.0 if (first + dt.timedelta(days=i)).weekday() >= 5 else 100.0)
+            for i in range(n_days)}
+
+
+def test_weekday_weights_by_hand():
+    w, reason = spread.weekday_weights(weekend_heavy(D(2024, 2, 5), 28))
+    assert reason is None
+    assert w == pytest.approx([7 / 9] * 5 + [14 / 9] * 2)
+    assert sum(w) == pytest.approx(7.0)
+
+
+def test_weights_use_average_per_weekday_not_total():
+    # drop one Tuesday: Tuesdays still average 100, so the weight must not fall
+    hist = weekend_heavy(D(2024, 2, 5), 35)
+    del hist[D(2024, 2, 6)]
+    w, _ = spread.weekday_weights(hist)
+    assert w[1] == pytest.approx(7 / 9)
+
+
+@pytest.mark.parametrize("hist,why", [
+    (weekend_heavy(D(2024, 2, 5), 27), "fewer than 4 weeks"),           # 3 Sundays only
+    ({D(2024, 2, 5) + dt.timedelta(days=i): 0.0 for i in range(28)}, "no spend"),
+])
+def test_thin_history_falls_back_to_straight_line(hist, why):
+    w, reason = spread.weekday_weights(hist)
+    assert w == spread.FLAT and why in reason
+
+
+def test_expected_spend_by_hand():
+    w = [7 / 9] * 5 + [14 / 9] * 2
+    mon, sun = D(2024, 3, 4), D(2024, 3, 10)
+    # one week, budget 900: Monday gets 900 x 0.7778 / 7 = 100, the weekend 900 x 3.1111 / 7 = 400
+    assert spread.expected(900, w, mon, sun, mon, mon) == pytest.approx(100.0)
+    assert spread.expected(900, w, mon, sun, D(2024, 3, 9), sun) == pytest.approx(400.0)
+    # straight line: Monday = 900 / 7
+    assert spread.expected(900, spread.FLAT, mon, sun, mon, mon) == pytest.approx(900 / 7)
+    # days outside the campaign get nothing; the whole campaign gets the whole budget
+    assert spread.expected(900, w, mon, sun, D(2024, 3, 11), D(2024, 3, 20)) == 0
+    assert spread.expected(900, w, mon, sun, D(2024, 1, 1), D(2024, 12, 31)) == pytest.approx(900.0)
+
+
+def test_zero_weight_days_fall_back_to_days():
+    w = [0.0] + [7 / 6] * 6  # Mondays never spent
+    mon = D(2024, 3, 4)
+    assert spread.expected(50, w, mon, mon, mon, mon) == 50.0
+
+
+@pytest.fixture
+def two_weeks(conn):
+    """History as above, then a campaign Mon 4 March to Sun 17 March, budget 1,800 (two weeks of 900),
+    which spends exactly the usual pattern Mon 4 to Fri 8 March: 5 x 100 = 500."""
+    lines = ["date,channel,spend,impressions,clicks,currency"]
+    for d, s in {**weekend_heavy(D(2024, 2, 5), 28), **weekend_heavy(D(2024, 3, 4), 5)}.items():
+        lines.append(f"{d},tiktok,{s:.2f},1000,10,USD")
+    importer.import_file(conn, "h.csv", "\n".join(lines).encode(), account="acme")
+    cid = plan.create_campaign(conn, account="acme", name="TikTok two weeks", channel="tiktok", budget=1800,
+                               start_date="2024-03-04", end_date="2024-03-17", owner="A", status="active")
+    return conn, plan.get_campaign(conn, cid)
+
+
+def test_straight_line_calls_a_normal_week_behind(two_weeks):
+    conn, c = two_weeks
+    p = pacing.campaign_pacing(conn, c, method="straight_line")
+    # 5 of 14 days: 1,800 x 5 / 14 = 642.86 expected; 500 / 642.86 = 77.8% -> behind plan
+    assert (p["expected_to_date"], p["pace_pct"], p["flag"]) == (642.86, 77.8, "behind plan")
+
+
+def test_weekday_method_sees_the_same_week_as_on_pace(two_weeks):
+    conn, c = two_weeks
+    p = pacing.campaign_pacing(conn, c, method="weekday")
+    # 5 weekdays x 0.7778 = 3.8889 of 14 weight: 1,800 x 3.8889 / 14 = 500.00 -> 100%
+    assert (p["expected_to_date"], p["pace_pct"], p["flag"]) == (500.0, 100.0, "on pace")
+    assert p["method_note"] is None
+
+
+def test_weekly_budget_follows_the_method_and_still_adds_up(two_weeks):
+    conn, _ = two_weeks
+    rows = pacing.weekly_spend_vs_budget(conn, "acme", method="weekday")
+    budget = {r["week"]: r["budget"] for r in rows}
+    # full weeks get 900 under either method; budgets add back to 1,800
+    assert (budget["2024-W10"], budget["2024-W11"]) == (900.0, 900.0)
+    assert sum(budget.values()) == pytest.approx(1800.0)
+
+
+def test_unknown_method_is_refused(two_weeks):
+    conn, c = two_weeks
+    with pytest.raises(ValueError, match="straight_line, weekday"):
+        pacing.campaign_pacing(conn, c, method="monthly")
+
+
+@pytest.fixture
+def completed(two_weeks):
+    """Complete the campaign: Sat 9 to Sun 17 March follow the same pattern, so it spends
+    900 + 900 = 1,800, exactly its budget."""
+    conn, c = two_weeks
+    lines = ["date,channel,spend,impressions,clicks,currency"]
+    lines += [f"{d},tiktok,{s:.2f},1000,10,USD" for d, s in weekend_heavy(D(2024, 3, 9), 9).items()]
+    importer.import_file(conn, "rest.csv", "\n".join(lines).encode(), account="acme")
+    plan.change_status(conn, c["id"], "completed")
+    return conn
+
+
+def test_backtest_by_hand(completed):
+    rows = {r["method"]: r for r in backtest.compare_methods(completed, "acme")}
+    # weekday weights match the real pattern exactly: no error on any judged day
+    assert rows["weekday"]["mean_error_pp"] == 0 and rows["weekday"]["false_alarm_days"] == 0
+    # straight line, days 7..14 (8 days judged). Actual share after a weekday k days into week 2 is
+    # (900 + 100k) / 1,800 and the line says (7 + k) / 14; the gap is k x (1/14 - 1/18) = k x 1.5873 pp.
+    # Gaps: Sun 0, Mon..Fri 1..5 units, Sat 2.5 units, Sun 0 -> 17.5 units x 1.5873 / 8 = 3.47 pp
+    sl = rows["straight_line"]
+    assert (sl["days_judged"], sl["mean_error_pp"]) == (8, 3.47)
+    # worst day, Friday: actual 1,400 / 1,800 = 77.8% vs line 12/14 = 85.7% -> pace 90.7%, still on pace
+    assert sl["false_alarm_days"] == 0
+
+
+def test_recommend_needs_a_clear_gain():
+    def row(ch, method, pct):
+        return {"channel": ch, "method": method, "false_alarm_pct": pct}
+    rows = [row("tiktok", "straight_line", 60.0), row("tiktok", "weekday", 55.0),
+            row("meta_other", "straight_line", 24.0), row("meta_other", "weekday", 20.0)]
+    assert backtest.recommend(rows) == {"tiktok": "weekday", "meta_other": "straight_line"}

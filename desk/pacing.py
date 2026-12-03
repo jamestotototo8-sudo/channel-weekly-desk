@@ -1,8 +1,9 @@
 """Spend against budget: per campaign to date, and per channel and ISO week.
 
-Budgets are spread evenly over a campaign's days (straight-line). A week's budget
-for a channel is the sum, over its campaigns, of budget x (campaign days inside the
-week / campaign days in total). Weeks are ISO weeks, Monday to Sunday, named like
+How a budget is spread over a campaign's days is chosen by `method` (see spread.py):
+straight line (every day equal) or weekday-weighted from the channel's history.
+A week's budget for a channel is the sum, over its campaigns, of the budget expected
+for the campaign days inside that week. Weeks are ISO weeks, Monday to Sunday, named like
 2024-W01; the ISO year can differ from the calendar year at a year end
 (2024-12-30 is in 2025-W01).
 """
@@ -11,7 +12,9 @@ from __future__ import annotations
 import datetime as dt
 import sqlite3
 
-ON_PACE_BAND = 10.0  # percent either side of the straight-line expectation
+from . import spread
+
+ON_PACE_BAND = 10.0  # percent either side of the expected spend to date
 
 
 def iso_week(d: dt.date | str) -> str:
@@ -34,8 +37,10 @@ def last_data_date(conn: sqlite3.Connection, account: str) -> dt.date | None:
     return dt.date.fromisoformat(row[0]) if row[0] else None
 
 
-def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = None) -> dict:
+def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = None,
+                    method: str = "straight_line") -> dict:
     """Where a campaign stands on `as_of` (default: the account's last day with data)."""
+    weights, method_note = spread.campaign_weights(conn, c, method)
     as_of = as_of or last_data_date(conn, c["account"]) or dt.date.today()
     start, end = dt.date.fromisoformat(c["start_date"]), dt.date.fromisoformat(c["end_date"])
     total_days = (end - start).days + 1
@@ -47,7 +52,7 @@ def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = N
         (c["account"], c["channel"], c["start_date"], upto.isoformat()),
     ).fetchone()
     spend = round(spend, 2)
-    expected = round(c["budget"] * elapsed / total_days, 2)
+    expected = round(spread.expected(c["budget"], weights, start, end, start, upto), 2)
     out = {
         "campaign_id": c["id"], "name": c["name"], "channel": c["channel"], "status": c["status"],
         "owner": c["owner"], "utm_campaign": c["utm_campaign"], "start_date": c["start_date"], "end_date": c["end_date"],
@@ -56,6 +61,7 @@ def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = N
         "spend_pct_of_budget": round(spend / c["budget"] * 100, 1),
         "expected_to_date": expected, "remaining": round(c["budget"] - spend, 2),
         "pace_pct": None, "flag": None, "note": c.get("note", ""),
+        "method": method, "method_note": method_note,
     }
     if elapsed == 0:
         out["flag"] = "not started"
@@ -74,7 +80,8 @@ def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = N
     return out
 
 
-def weekly_spend_vs_budget(conn: sqlite3.Connection, account: str, channel: str | None = None) -> list[dict]:
+def weekly_spend_vs_budget(conn: sqlite3.Connection, account: str, channel: str | None = None,
+                           method: str = "straight_line") -> list[dict]:
     """One row per ISO week and channel that has spend or budget."""
     params: list = [account]
     ch_sql = ""
@@ -101,12 +108,13 @@ def weekly_spend_vs_budget(conn: sqlite3.Connection, account: str, channel: str 
         c["data_days"].add(r["date"])
     for camp in campaigns:
         start, end = dt.date.fromisoformat(camp["start_date"]), dt.date.fromisoformat(camp["end_date"])
-        total = (end - start).days + 1
+        weights, _ = spread.campaign_weights(conn, camp, method)
         monday = week_monday(start)
         while monday <= end:
-            days = overlap_days(start, end, monday, monday + dt.timedelta(days=6))
+            sunday = monday + dt.timedelta(days=6)
+            days = overlap_days(start, end, monday, sunday)
             c = cell(monday, camp["channel"])
-            c["budget"] += camp["budget"] * days / total
+            c["budget"] += spread.expected(camp["budget"], weights, start, end, monday, sunday)
             c["plan_days"] += days
             monday += dt.timedelta(days=7)
 
@@ -133,12 +141,13 @@ def weekly_spend_vs_budget(conn: sqlite3.Connection, account: str, channel: str 
     return out
 
 
-def channel_spend_vs_budget(conn: sqlite3.Connection, account: str, as_of: dt.date | None = None) -> list[dict]:
+def channel_spend_vs_budget(conn: sqlite3.Connection, account: str, as_of: dt.date | None = None,
+                            method: str = "straight_line") -> list[dict]:
     """Per channel: total budget of live campaigns, budget expected to date, spend inside campaign dates."""
     by_ch: dict[str, dict] = {}
     for camp in conn.execute("SELECT * FROM campaigns WHERE account = ? AND status != 'cancelled' "
                              "ORDER BY channel", (account,)):
-        p = campaign_pacing(conn, dict(camp), as_of)
+        p = campaign_pacing(conn, dict(camp), as_of, method)
         row = by_ch.setdefault(p["channel"], {"channel": p["channel"], "budget": 0.0, "expected_to_date": 0.0,
                                               "spend": 0.0, "campaigns": 0})
         row["budget"] += p["budget"]
