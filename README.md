@@ -256,9 +256,9 @@ Other commands:
 - **No currency conversion.** A row in a different currency from its account is rejected,
   not converted.
 - **Spread shapes are copied, not modelled.** Budgets are spread evenly, by weekday weights from
-  the 8 weeks before a campaign, or by last year's daily spend 52 weeks earlier. The last-year
-  shape copies one-off days too, and moving holidays (Easter, Black Friday a day or so later) are
-  not aligned. A smoothed or forecast profile is not built. The committed sample has two years
+  the 8 weeks before a campaign, or by last year's daily spend 52 weeks earlier (53 when that is what
+  lines up Black Friday). The last-year shape copies one-off days too, and other moving dates
+  (Easter, Prime Day, a sale moved by a week) are not aligned. A smoothed or forecast profile is not built. The committed sample has two years
   per brand, so only the second year can be judged with last year's shape.
 - Dates must be ISO (YYYY-MM-DD), real spreadsheet dates, or a day-first/month-first format
   chosen on upload; ambiguous dates are rejected rather than guessed.

@@ -85,7 +85,9 @@ and there are three methods (`desk/spread.py`; the page has a selector):
   With fewer than 4 weeks of history for some weekday, or no spend at all, it falls back to the
   straight line and says so.
 - **Same days last year**: each campaign day weighs what the channel spent on the same day 52
-  weeks (364 days) earlier, so a Monday is matched with a Monday.
+  weeks (364 days) earlier, so a Monday is matched with a Monday. A campaign that contains
+  Black Friday is matched so that Black Friday lines up with last year's, which sometimes needs
+  53 weeks (see the example below).
   budget to date = budget x (last year's spend on the matching days elapsed / last year's spend
   over all matching days). This is the only method that knows about month-end pushes or a
   November ramp-up. If any matching day has no data, or last year spent nothing then, it falls
@@ -141,6 +143,22 @@ The weekly budgets follow last year: 500, 500, 1,500 and 1,500, still 4,000 in a
 The last-year method is right when the flight repeats a pattern the channel really had a year
 ago (a seasonal sale, a month-end push). It is wrong when last year had one-off days, such as a
 promotion that is not being repeated or a pause, because it copies those as well.
+
+### Moving dates: Black Friday (`spread.year_ago_shift`)
+
+Black Friday is the day after the fourth Thursday of November: 25 Nov 2022, 24 Nov 2023,
+29 Nov 2024. Going back 364 days keeps the weekday, and the date moves one or two days earlier
+each year, so most years it lands on last year's Black Friday (24 Nov 2023 - 364 days = 25 Nov
+2022). Every five or six years it would miss by a week: 29 Nov 2024 - 364 days = 1 Dec 2023, a
+week after the real one. For a campaign that contains Black Friday the tool therefore goes back
+however far lines the two up, here 371 days (53 weeks), for the whole campaign, so weekdays still
+match. Check by hand (`test_last_year_profile_reads_last_years_black_friday`): a November 2024
+campaign, budget 3,900; 53 weeks earlier the channel spent 100 a day and 1,000 on Black Friday
+2023, 3,900 in all. Up to Thursday 28 November, 28 x 100 / 3,900 of the budget = 2,800 is
+expected; on Black Friday itself the expected spend jumps by 1,000 to 3,800. The price is that a
+calendar-month campaign is compared with days a week earlier in the month (27 October to
+25 November 2023), so a month-start push is a week out of line. On the committed sample this never
+changes anything: its second year is 2023, where 364 days already line up.
 
 ### Which one to use: the back-test (`desk/backtest.py`)
 

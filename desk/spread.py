@@ -11,7 +11,8 @@ Three methods:
   so a weekday with average spend has weight 1.0. Right when the channel reliably spends
   more on some days of the week (weekend-heavy social, weekday-heavy search).
 * last_year: each day weighs what the channel spent on the same day 52 weeks (364 days)
-  earlier, so Monday lines up with Monday. It carries the within-month and seasonal shape
+  earlier, so Monday lines up with Monday. A campaign that contains Black Friday is shifted so
+  that Black Friday lines up with last year's (53 weeks back in the years 364 days would miss it). It carries the within-month and seasonal shape
   (month-end pushes, the November ramp-up) that the other two cannot. Right when the channel
   ran a similar flight a year ago; it needs a full year of history and copies last year's
   one-off days along with its pattern.
@@ -31,6 +32,25 @@ LOOKBACK_DAYS = 56          # weekday method: 8 weeks before the campaign starts
 MIN_WEEKS_PER_WEEKDAY = 4   # each weekday needs this many days with data in the look-back
 YEAR_AGO = dt.timedelta(days=364)  # 52 weeks: the same weekday a year earlier
 FLAT = [1.0] * 7
+
+
+def black_friday(year: int) -> dt.date:
+    """The day after US Thanksgiving, which is the fourth Thursday of November."""
+    first = dt.date(year, 11, 1)
+    thanksgiving = first + dt.timedelta(days=(3 - first.weekday()) % 7 + 21)
+    return thanksgiving + dt.timedelta(days=1)
+
+
+def year_ago_shift(start: dt.date, end: dt.date) -> dt.timedelta:
+    """How far back "the same days last year" are for a campaign start..end: 52 weeks, unless the
+    campaign contains Black Friday and last year's fell a week later in the calendar, then 53.
+    Black Friday moves 1-2 calendar days earlier each year and jumps back a week every five or six
+    years (29 Nov 2024 against 24 Nov 2023), so 364 days usually, not always, lines it up."""
+    for year in {start.year, end.year}:
+        bf = black_friday(year)
+        if start <= bf <= end:
+            return bf - black_friday(year - 1)
+    return YEAR_AGO
 
 
 def flat(day: dt.date) -> float:
@@ -66,16 +86,19 @@ def weekday_weights(daily_spend: dict[dt.date, float]) -> tuple[list[float], str
 
 def last_year_profile(daily_spend: dict[dt.date, float], start: dt.date,
                       end: dt.date) -> tuple[Profile, str | None]:
-    """Profile for the campaign start..end from {date: spend} of the same channel 52 weeks earlier.
-    Every one of those earlier days must have a row (a day with no row is unknown, not zero)."""
-    earlier = [d - YEAR_AGO for d in days(start, end)]
+    """Profile for the campaign start..end from {date: spend} of the same channel a year earlier
+    (year_ago_shift). Every one of those earlier days must have a row (a day with no row is
+    unknown, not zero)."""
+    shift = year_ago_shift(start, end)
+    weeks = shift.days // 7
+    earlier = [d - shift for d in days(start, end)]
     missing = sum(d not in daily_spend for d in earlier)
     if missing:
-        return flat, (f"no data for {missing} of {len(earlier)} days 52 weeks earlier; "
+        return flat, (f"no data for {missing} of {len(earlier)} days {weeks} weeks earlier; "
                       "straight line used")
     if sum(daily_spend[d] for d in earlier) <= 0:
-        return flat, "no spend on the same days 52 weeks earlier; straight line used"
-    return (lambda day: daily_spend[day - YEAR_AGO]), None
+        return flat, f"no spend on the same days {weeks} weeks earlier; straight line used"
+    return (lambda day: daily_spend[day - shift]), None
 
 
 def _channel_spend(conn: sqlite3.Connection, account: str, channel: str,
@@ -98,8 +121,9 @@ def campaign_profile(conn: sqlite3.Connection, c: dict, method: str) -> tuple[Pr
         weights, note = weekday_weights(history)
         return by_weekday(weights), note
     if method == "last_year":
+        shift = year_ago_shift(start, end)
         return last_year_profile(
-            _channel_spend(conn, c["account"], c["channel"], start - YEAR_AGO, end - YEAR_AGO), start, end)
+            _channel_spend(conn, c["account"], c["channel"], start - shift, end - shift), start, end)
     return flat, None
 
 

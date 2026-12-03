@@ -2,7 +2,7 @@
 
 How a budget is spread over a campaign's days is chosen by `method` (see spread.py):
 straight line (every day equal), weekday-weighted from the channel's last 8 weeks, or shaped
-like the same days 52 weeks earlier.
+like the same days a year earlier (52 weeks, or 53 to line up Black Friday).
 A week's budget for a channel is the sum, over its campaigns, of the budget expected
 for the campaign days inside that week. Weeks are ISO weeks, Monday to Sunday, named like
 2024-W01; the ISO year can differ from the calendar year at a year end

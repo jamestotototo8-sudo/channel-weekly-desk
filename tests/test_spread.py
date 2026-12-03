@@ -249,3 +249,40 @@ def test_last_year_method_in_campaign_pacing(conn):
     weeks = {r["week"]: r["budget"] for r in pacing.weekly_spend_vs_budget(conn, "acme", method="last_year")
              if r["week"].startswith("2024")}
     assert weeks == {"2024-W10": 500.0, "2024-W11": 500.0, "2024-W12": 1500.0, "2024-W13": 1500.0}
+
+
+# Black Friday is the day after the fourth Thursday of November: 25 Nov 2022, 24 Nov 2023,
+# 29 Nov 2024 (calendar checked by hand). 2023 -> 2022 is 364 days, 2024 -> 2023 is 371.
+
+def test_black_friday_dates():
+    assert [spread.black_friday(y) for y in (2022, 2023, 2024)] == [D(2022, 11, 25), D(2023, 11, 24),
+                                                                     D(2024, 11, 29)]
+
+
+@pytest.mark.parametrize("start,end,days_back", [
+    (D(2024, 3, 4), D(2024, 3, 31), 364),     # no Black Friday in the campaign: 52 weeks
+    (D(2023, 11, 1), D(2023, 11, 30), 364),   # 24 Nov 2023 - 364 = 25 Nov 2022, already aligned
+    (D(2024, 11, 1), D(2024, 11, 30), 371),   # 29 Nov 2024 - 364 = 1 Dec 2023, a week off: 53 weeks
+    (D(2024, 11, 1), D(2024, 11, 28), 364),   # ends the day before Black Friday
+])
+def test_year_ago_shift_lines_up_black_friday(start, end, days_back):
+    assert spread.year_ago_shift(start, end).days == days_back
+
+
+def test_last_year_profile_reads_last_years_black_friday():
+    """Synthetic: November 2024 campaign; 53 weeks earlier is 27 Oct to 25 Nov 2023, flat 100 a day
+    except Black Friday 2023 at 1,000. Total 29 x 100 + 1,000 = 3,900."""
+    first = D(2023, 10, 27)
+    hist = {first + dt.timedelta(days=i): 100.0 for i in range(30)}
+    hist[D(2023, 11, 24)] = 1000.0
+    profile, reason = spread.last_year_profile(hist, D(2024, 11, 1), D(2024, 11, 30))
+    assert reason is None and profile(D(2024, 11, 29)) == 1000.0
+    # budget 3,900 up to Thursday 28 Nov 2024 (28 days at 100): 2,800 expected; Black Friday adds 1,000
+    start, end = D(2024, 11, 1), D(2024, 11, 30)
+    assert spread.expected(3900, profile, start, end, start, D(2024, 11, 28)) == 2800.0
+    assert spread.expected(3900, profile, start, end, start, D(2024, 11, 29)) == 3800.0
+    # with the plain 52-week shift the peak would have landed on Friday 22 Nov 2024 instead,
+    # (29 Nov 2024 - 364 = 1 Dec 2023). A missing earlier day is reported with the 53-week shift:
+    _, missing = spread.last_year_profile({d: s for d, s in hist.items() if d != D(2023, 10, 27)},
+                                          D(2024, 11, 1), D(2024, 11, 30))
+    assert "53 weeks earlier" in missing

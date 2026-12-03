@@ -183,8 +183,8 @@ const SPREAD_TEXT = {
   straight_line: "Budget to date = each campaign's budget x days elapsed / days in the campaign (straight line). ",
   weekday: "Budget to date = each campaign's budget x weight of the days elapsed / weight of all campaign days, " +
     "where a weekday's weight is its share of the channel's spend in the 8 weeks before the campaign (x 7). ",
-  last_year: "Budget to date = each campaign's budget x the channel's spend on the same days 52 weeks earlier / its " +
-    "spend over the whole campaign period then, so the budget follows last year's shape (straight line where a year " +
+  last_year: "Budget to date = each campaign's budget x the channel's spend on the same days 52 weeks earlier " +
+    "(53 when that lines up Black Friday) / its spend over the whole campaign period then, so the budget follows last year's shape (straight line where a year " +
     "earlier has no data). ",
 };
 
