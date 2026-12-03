@@ -40,18 +40,22 @@ can only be shown *blended* (all paid spend against all purchases), never per ch
 
 ## The committed sample
 
-`data/sample/conjura_sample.csv`: 546 rows, the last 26 complete ISO weeks
-(Monday to Sunday) of three time series:
+`data/sample/conjura_sample.csv`: 2,184 rows (773 KB), the last 104 complete ISO
+weeks (Monday to Sunday) of three time series:
 
 | account in the app | vertical | currency | dates |
 |---|---|---|---|
-| brand-ac9965a4 | Food & Drink | USD | 2023-07-10 to 2024-01-07 |
-| brand-3340d86d | Beauty & Fitness | USD | 2023-07-31 to 2024-01-28 |
-| brand-cea862c0 | Apparel | GBP | 2023-10-30 to 2024-04-28 |
+| brand-ac9965a4 | Food & Drink | USD | 2022-01-10 to 2024-01-07 |
+| brand-3340d86d | Beauty & Fitness | USD | 2022-01-31 to 2024-01-28 |
+| brand-cea862c0 | Apparel | GBP | 2022-05-02 to 2024-04-28 |
 
 The first two cross a year end, which exercises ISO week numbering (2023-W52 is
 followed by 2024-W01). The GBP brand is there so the importer's currency check has
 something to reject when a GBP file is loaded into a USD account.
+
+Two years rather than a few months so that each day of the second year has the same
+day 52 weeks earlier in the sample: the "same days last year" budget spread needs it,
+and the back-test can then judge that spread on a full year of campaigns.
 
 ## How the app reads it
 

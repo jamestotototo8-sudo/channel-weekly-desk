@@ -10,8 +10,9 @@ Dataset for Several eCommerce Brands. figshare. Dataset.
 https://doi.org/10.6084/m9.figshare.25314841.v3
 
 The full file (about 37 MB) stays in data/raw/, which git ignores. The sample keeps
-the original columns for three brand time series and their last 26 complete ISO
-weeks, so the tests and the demo run offline.
+the original columns for three brand time series and their last 104 complete ISO
+weeks, so the tests and the demo run offline. Two years, so that a spend profile
+from the same weeks a year earlier can be learned and back-tested.
 """
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ SAMPLE_SERIES = [
     "3340d86d751fe8213235565e69512aa2",
     "cea862c0fa5df8b9977ed673946a1cd7",
 ]
-SAMPLE_WEEKS = 26
+SAMPLE_WEEKS = 104
 
 
 def _get(url: str) -> bytes:
@@ -109,14 +110,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--offline", action="store_true", help="skip the download, use data/raw")
     args = parser.parse_args()
-    meta = {} if args.offline else download()
+    source = SAMPLE_DIR / "SOURCE.json"
+    if args.offline:  # keep the download record, refresh only the sample fields
+        meta = json.loads(source.read_text())
+    else:
+        meta = download()
+        meta["retrieved"] = dt.date.today().isoformat()
     rows = cut_sample(RAW_DIR / DATA_FILE)
     sample_bytes = (SAMPLE_DIR / "conjura_sample.csv").read_bytes()
     meta.update(
         {
             "source_page": "https://figshare.com/articles/dataset/25314841",
             "api_record": API_URL,
-            "retrieved": dt.date.today().isoformat(),
             "sample_series": SAMPLE_SERIES,
             "sample_weeks": SAMPLE_WEEKS,
             "sample_rows": len(rows),
@@ -124,8 +129,7 @@ def main() -> None:
             "accounts": conjura.accounts(rows),
         }
     )
-    if not args.offline:
-        (SAMPLE_DIR / "SOURCE.json").write_text(json.dumps(meta, indent=2) + "\n")
+    source.write_text(json.dumps(meta, indent=2) + "\n")
     print(f"sample: {len(rows)} rows -> {SAMPLE_DIR / 'conjura_sample.csv'}")
     for key, acc in meta["accounts"].items():
         n = [r for r in rows if conjura.account_key(r) == key]

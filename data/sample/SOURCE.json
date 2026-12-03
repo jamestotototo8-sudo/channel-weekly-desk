@@ -26,9 +26,9 @@
     "3340d86d751fe8213235565e69512aa2",
     "cea862c0fa5df8b9977ed673946a1cd7"
   ],
-  "sample_weeks": 26,
-  "sample_rows": 546,
-  "sample_sha256": "a2f640de604f581b69b79b32be7735bc45c6df37b24e189acf1946db60a416a4",
+  "sample_weeks": 104,
+  "sample_rows": 2184,
+  "sample_sha256": "137237e48f6f767b4c36aeb5b0484a09b5fb014e99523c62f3e673bb7d73f4d6",
   "accounts": {
     "brand-ac9965a4": {
       "label": "brand-ac9965a4 (Food & Drink, All Territories, USD)",

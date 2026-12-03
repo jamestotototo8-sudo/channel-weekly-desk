@@ -67,8 +67,8 @@ Paid spend 150, paid clicks 210; the shop recorded 12 purchases (5 from new cust
 
 Blended figures include purchases that would have happened without any ads, so they flatter
 paid media. They are still the honest number when purchases are not attributed. On the real
-sample, brand-ac9965a4 over all 26 weeks: 2,850,824.54 USD paid spend (with the held-back Meta
-week missing) / 79,737 purchases = 35.75 USD blended CPA, as the dashboard tile shows.
+sample, brand-ac9965a4 over all 104 weeks: 7,943,753.72 USD paid spend (with the held-back Meta
+week missing) / 270,988 purchases = 29.31 USD blended CPA, as the dashboard tile shows.
 
 ## 3. Pacing: spend against budget
 

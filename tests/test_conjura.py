@@ -68,5 +68,5 @@ def test_real_sample_spend_is_preserved_by_reshape():
     reshaped = sum(r["spend"] for r in conjura.to_channel_rows(wide))
     # each cell is rounded to cents, so allow half a cent per channel row
     assert abs(source - reshaped) < 0.005 * len(conjura.to_channel_rows(wide))
-    assert len(conjura.to_outcome_rows(wide)) == len(wide) == 546
+    assert len(conjura.to_outcome_rows(wide)) == len(wide) == 2184
     assert len(conjura.accounts(wide)) == 3
