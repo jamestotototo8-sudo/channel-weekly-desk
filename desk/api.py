@@ -6,11 +6,12 @@ import threading
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import analytics, backtest, db, funnel, importer, metrics, pacing, plan, report, sample, spread, utm
+from . import (analytics, backtest, db, funnel, importer, metrics, pacing, plan, report, report_html, sample,
+               spread, utm)
 from .conjura import PAID_CHANNELS
 
 STATIC = Path(__file__).parent / "static"
@@ -261,6 +262,13 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
                compare: str = "previous_week", band: str = "fixed"):
         with lock:
             return build_report(account, week, method, compare, band)
+
+    @app.get("/report/print", response_class=HTMLResponse)
+    def weekly_print(account: str, week: str | None = None, method: str = "straight_line",
+                     compare: str = "previous_week", band: str = "fixed"):
+        with lock:
+            r = build_report(account, week, method, compare, band)
+        return HTMLResponse(report_html.to_html(r))
 
     @app.get("/api/report.csv")
     def weekly_csv(account: str, week: str | None = None, method: str = "straight_line",

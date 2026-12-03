@@ -283,7 +283,10 @@ blended ROAS over the 4 weeks is 8,400 / 2,660 = 3.16, against 2,100 / 840 = 2.5
 Spend has been climbing for a month, which the week-on-week figure hides. If only one of the four
 weeks has data, the average is that one week and the row says "comparison has data for 7 of 28 days".
 
-The CSV and .xlsx contain the same numbers as the page. Text that starts with `=`, `+`, `-` or
+The CSV, the .xlsx and the printable page (`/report/print`, `desk/report_html.py`) contain the
+same numbers as the page. The printable page shows each campaign's pace with the band it was
+judged against, for example "120.0% (+-21.0%)" on day 7 of a 31-day campaign under the tapered band
+(10 x sqrt(31 / 7) = 21.0). Text that starts with `=`, `+`, `-` or
 `@` gets a leading `'` so a spreadsheet does not run it as a formula (a campaign named
 `=HYPERLINK(...)` stays plain text).
 

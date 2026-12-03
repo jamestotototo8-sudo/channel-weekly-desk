@@ -13,7 +13,7 @@ import io
 import pytest
 from openpyxl import load_workbook
 
-from desk import importer, plan, report
+from desk import importer, plan, report, report_html
 
 
 @pytest.fixture
@@ -83,6 +83,21 @@ def test_xlsx_reopens_with_same_values_and_neutralised_text(two_weeks):
     name, owner = camp.cell(2, 1).value, camp.cell(2, 3).value
     assert name == "'=HYPERLINK(\"http://x\")" and owner == "'@owner"
     assert camp.cell(2, 1).data_type == "s"  # stored as text, not as a formula
+
+
+def test_printable_page_shows_the_same_numbers_escaped(two_weeks):
+    r = report.weekly_report(two_weeks, "acme", band_rule="tapered")
+    page = report_html.to_html(r)
+    # channel row: spend 840 vs 700, +20.0%, 120.0% of a 700 budget, CTR 1.50%
+    assert "<td>840.00 USD</td><td>700.00 USD</td><td>+20.0%</td><td>700.00 USD</td><td>120.0</td><td>1.50%</td>" in page
+    # blended ROAS 3.50 vs 3.00, +16.7%
+    assert "<td>Blended ROAS</td><td>3.50</td><td>3.00</td><td>+16.7%</td>" in page
+    assert "not computable: conversions are only recorded for the whole business" in page
+    # campaign day 7 of 31, spend 840 against 700 expected: pace 120.0%, tapered band 10 x sqrt(31 / 7) = 21.0%
+    assert "120.0% (+-21.0%)" in page and "pace band: tapered" in page
+    # user text is escaped, never markup
+    assert "=HYPERLINK(&quot;http://x&quot;)" in page and '"http://x"' not in page
+    assert r["explanations"][0] in page and "illustrative" in page
 
 
 def test_safe_text():

@@ -217,6 +217,15 @@ def test_preview_loads_nothing_and_undo_removes_an_import(client):
     assert client.delete(f"/api/imports/{done['import_id']}").status_code == 404
 
 
+def test_printable_report_page(client):
+    r = client.get("/report/print", params={"account": ACC, "week": "2023-W50", "compare": "trailing_4_weeks"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "Weekly report 2023-W50" in r.text and "the average week of 2023-W46 to 2023-W49" in r.text
+    assert "CC BY 4.0" in r.text and "illustrative" in r.text
+    bad = client.get("/report/print", params={"account": ACC, "band": "loose"})
+    assert bad.status_code == 400 and "band rule" in bad.json()["error"]
+
+
 def test_report_comparison_choice(client):
     base = {"account": ACC, "week": "2023-W50"}
     t4 = client.get("/api/report", params=dict(base, compare="trailing_4_weeks")).json()

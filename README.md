@@ -65,7 +65,7 @@ flowchart LR
     SP --> PA[desk/pacing.py<br>spend vs budget, ISO weeks]
     SP --> BT[desk/backtest.py<br>compare spread methods]
     A --> FU[desk/funnel.py]
-    A --> R[desk/report.py<br>weekly report, CSV, .xlsx]
+    A --> R[desk/report.py<br>weekly report, CSV, .xlsx,<br>printable page]
     PA --> R
     DB --> UT[desk/utm.py<br>link builder + checker]
     A & PA & BT & FU & R & UT --> API[desk/api.py<br>FastAPI]
@@ -86,6 +86,7 @@ flowchart LR
 | `desk/funnel.py` | impressions -> clicks -> visits -> purchases at the level the data supports |
 | `desk/utm.py` | UTM builder and checker tied to planned campaigns |
 | `desk/report.py` | weekly report against the week before or a 4-week average, plain-English explanations, CSV and .xlsx export |
+| `desk/report_html.py` | the same report as one printable HTML page |
 | `desk/api.py`, `desk/static/` | FastAPI endpoints and the dashboard page |
 | `bench/measure.py` | the measurement program behind every number below |
 
@@ -192,7 +193,7 @@ about a problem a week later than chase false ones.
 | `GET /api/dashboard`, one channel and week | 10.2 ms |
 | `GET /api/report.xlsx` | 18.6 ms |
 
-Tests: `python -m pytest` runs 112 tests, including hand-calculated metric, pacing and report
+Tests: `python -m pytest` runs 114 tests, including hand-calculated metric, pacing and report
 values with the working written in comments.
 
 ## How to run
@@ -212,7 +213,8 @@ a week also filters); open "Numbers behind the chart" under any chart to read it
 (the allowed fields depend on its status) and read its change log; preview and then import
 `data/sample/messy_meta_export.csv` to see the reconciliation, download the rejected rows, and
 undo the import from the history table; build a UTM link for a planned campaign; download the
-weekly report, compared with the week before or the 4-week average, as CSV or .xlsx.
+weekly report, compared with the week before or the 4-week average, as CSV or .xlsx, or open it
+as a printable page (print or save as PDF from the browser).
 
 Other commands:
 

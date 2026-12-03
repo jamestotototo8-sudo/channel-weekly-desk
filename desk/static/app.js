@@ -380,6 +380,7 @@ function renderReport(r) {
     compare: state.compare });
   $("dl-csv").href = `/api/report.csv?${q}`;
   $("dl-xlsx").href = `/api/report.xlsx?${q}`;
+  $("dl-print").href = `/report/print?${q}`;
   $("report-lines").innerHTML = r.explanations.map((l) => `<li>${esc(l)}</li>`).join("");
 }
 
