@@ -32,6 +32,14 @@ class CampaignIn(BaseModel):
 
 class StatusIn(BaseModel):
     status: str
+    changed_by: str = ""
+    reason: str = ""
+
+
+class CampaignEdit(BaseModel):
+    changes: dict
+    changed_by: str
+    reason: str = ""
 
 
 class UtmIn(BaseModel):
@@ -86,6 +94,7 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             "channels": PAID_CHANNELS,
             "statuses": plan.STATUSES,
             "transitions": {k: sorted(v) for k, v in plan.TRANSITIONS.items()},
+            "editable": {k: sorted(v) for k, v in plan.EDITABLE.items()},
             "metrics": {k: {"label": a, "formula": b, "needs": c} for k, (a, b, c) in metrics.DEFINITIONS.items()},
             "date_formats": list(importer.DATE_FORMATS),
             "pacing_methods": list(spread.METHODS),
@@ -131,6 +140,14 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
                 "first_judged_day": backtest.FIRST_JUDGED_DAY, "band_pct": pacing.ON_PACE_BAND}
 
     # ------------------------------------------------------------ plan
+    def plan_call(fn, *args, **kwargs):
+        with lock:
+            try:
+                return fn(conn, *args, **kwargs)
+            except plan.PlanError as exc:
+                code = 404 if str(exc).startswith("no campaign") else 422
+                raise HTTPException(code, str(exc)) from None
+
     @app.get("/api/campaigns")
     def campaigns(account: str, method: str = "straight_line"):
         check_method(method)
@@ -140,21 +157,22 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
 
     @app.post("/api/campaigns", status_code=201)
     def create_campaign(body: CampaignIn):
-        with lock:
-            try:
-                cid = plan.create_campaign(conn, **body.model_dump())
-            except plan.PlanError as exc:
-                raise HTTPException(422, str(exc)) from None
-            return plan.get_campaign(conn, cid)
+        cid = plan_call(plan.create_campaign, **body.model_dump())
+        return plan_call(plan.get_campaign, cid)
 
     @app.post("/api/campaigns/{campaign_id}/status")
     def set_status(campaign_id: int, body: StatusIn):
-        with lock:
-            try:
-                return plan.change_status(conn, campaign_id, body.status)
-            except plan.PlanError as exc:
-                code = 404 if str(exc).startswith("no campaign") else 422
-                raise HTTPException(code, str(exc)) from None
+        return plan_call(plan.change_status, campaign_id, body.status, body.changed_by, body.reason)
+
+    @app.patch("/api/campaigns/{campaign_id}")
+    def edit_campaign(campaign_id: int, body: CampaignEdit):
+        if not body.changes:
+            raise HTTPException(400, "no changes given")
+        return plan_call(plan.update_campaign, campaign_id, body.changes, body.changed_by, body.reason)
+
+    @app.get("/api/campaigns/{campaign_id}/changes")
+    def campaign_changes(campaign_id: int):
+        return plan_call(plan.change_log, campaign_id)
 
     # ------------------------------------------------------------ import
     @app.post("/api/import")

@@ -154,3 +154,26 @@ def test_pacing_methods_backtest_endpoint(client):
     assert ("tiktok", "straight_line") in methods and ("tiktok", "weekday") in methods
     assert set(body["recommended"]) == {r["channel"] for r in body["rows"]}
     assert client.get("/api/pacing-methods", params={"account": "nope"}).status_code == 404
+
+
+def test_campaign_edit_and_change_log(client):
+    body = {"account": ACC, "name": "Summer Display Test", "channel": "google_display", "budget": 800,
+            "start_date": "2024-06-01", "end_date": "2024-06-30", "owner": "Analyst C"}
+    cid = client.post("/api/campaigns", json=body).json()["id"]
+    r = client.patch(f"/api/campaigns/{cid}", json={"changes": {"budget": 950, "owner": "Analyst D"},
+                                                   "changed_by": "Analyst C", "reason": "handover"})
+    assert r.status_code == 200 and (r.json()["budget"], r.json()["owner"]) == (950.0, "Analyst D")
+    log = client.get(f"/api/campaigns/{cid}/changes").json()
+    assert [(x["field"], x["new_value"], x["reason"]) for x in log] == [("budget", "950.0", "handover"),
+                                                                       ("owner", "Analyst D", "handover")]
+    bad = client.patch(f"/api/campaigns/{cid}", json={"changes": {"status": "active"}, "changed_by": "C"})
+    assert bad.status_code == 422 and "cannot change status" in bad.json()["error"]
+    assert client.patch(f"/api/campaigns/{cid}", json={"changes": {}, "changed_by": "C"}).status_code == 400
+    assert client.patch("/api/campaigns/99999", json={"changes": {"budget": 1}, "changed_by": "C"}).status_code == 404
+    assert client.get("/api/definitions").json()["editable"]["completed"] == []
+
+
+def test_completed_demo_campaign_is_read_only(client):
+    done = next(c for c in client.get("/api/campaigns", params={"account": ACC}).json() if c["status"] == "completed")
+    r = client.patch(f"/api/campaigns/{done['campaign_id']}", json={"changes": {"budget": 1}, "changed_by": "C"})
+    assert r.status_code == 422 and "nothing (final status)" in r.json()["error"]

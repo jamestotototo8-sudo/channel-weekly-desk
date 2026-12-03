@@ -81,6 +81,24 @@
         <button type="submit">Add</button>
       </form>
     </details>
+    <details id="edit-box">
+      <summary>Edit a campaign</summary>
+      <form id="edit-form" class="form-grid">
+        <label>Campaign <select name="campaign" id="edit-campaign"></select></label>
+        <label>Name <input name="name"></label>
+        <label>Budget <input name="budget" type="number" step="0.01" min="0"></label>
+        <label>Start <input name="start_date" type="date"></label>
+        <label>End <input name="end_date" type="date"></label>
+        <label>Owner <input name="owner"></label>
+        <label>UTM campaign <input name="utm_campaign"></label>
+        <label>Note <input name="note"></label>
+        <label>Changed by <input name="changed_by" required placeholder="your name"></label>
+        <label>Reason <input name="reason" placeholder="e.g. finance moved 500 from search"></label>
+        <button type="submit">Save changes</button>
+      </form>
+      <p class="muted" id="edit-rule"></p>
+      <div class="table-wrap"><table id="change-log"></table></div>
+    </details>
     <p class="message" id="campaign-msg"></p>
   </section>
 

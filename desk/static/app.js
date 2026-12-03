@@ -10,7 +10,7 @@ const CHANNEL_COLORS = {
 const BUDGET_GRAY = "#c9c9c4";
 const TEXT2 = "#666666";
 
-const state = { account: "", channel: "", week: "", method: "straight_line", defs: null, data: null, currency: "" };
+const state = { account: "", channel: "", week: "", method: "straight_line", campaigns: [], defs: null, data: null, currency: "" };
 const $ = (id) => document.getElementById(id);
 const charts = {};
 
@@ -58,6 +58,8 @@ async function init() {
   $("week").onchange = () => { state.week = $("week").value; refresh(); };
   $("method").onchange = () => { state.method = $("method").value; refresh(); };
   $("campaign-form").onsubmit = addCampaign;
+  $("edit-form").onsubmit = saveEdit;
+  $("edit-campaign").onchange = () => fillEdit(Number($("edit-campaign").value));
   $("import-form").onsubmit = importFile;
   $("utm-form").onsubmit = buildUtm;
   $("utm-check").onsubmit = checkUtm;
@@ -278,7 +280,8 @@ function renderCampaigns(rows) {
       const select = next.length ? `<select data-id="${r.campaign_id}" class="status-change"><option value="">move to...</option>` +
         next.map((s) => `<option>${s}</option>`).join("") + "</select>" : "";
       const cls = /over|ahead|behind|missing/.test(r.flag || "") ? "flag-bad" : "flag-good";
-      return `<tr><td class="text" title="${esc(r.note)}">${esc(r.name)}${r.note.includes("illustrative") ? " <span class=muted>(illustrative)</span>" : ""}</td>` +
+      const edit = state.defs.editable[r.status].length ? ` <button type="button" class="link edit" data-id="${r.campaign_id}">edit</button>` : "";
+      return `<tr><td class="text" title="${esc(r.note)}">${esc(r.name)}${edit}${r.note.includes("illustrative") ? " <span class=muted>(illustrative)</span>" : ""}</td>` +
         `<td class="text">${esc(r.channel)}</td><td class="text">${esc(r.owner)}</td><td class="text">${esc(r.status)}</td>` +
         `<td class="text">${r.start_date} to ${r.end_date}</td><td>${money(r.budget)}</td><td>${money(r.spend)}</td>` +
         `<td>${money(r.expected_to_date)}</td><td>${r.pace_pct == null ? "" : r.pace_pct + "%"}</td>` +
@@ -287,10 +290,19 @@ function renderCampaigns(rows) {
   document.querySelectorAll(".status-change").forEach((s) => (s.onchange = async () => {
     try {
       await api(`/api/campaigns/${s.dataset.id}/status`, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ status: s.value }) });
+        body: JSON.stringify({ status: s.value, changed_by: $("edit-form").changed_by.value }) });
       $("campaign-msg").textContent = "Status changed.";
       refresh();
     } catch (e) { $("campaign-msg").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  }));
+  state.campaigns = rows;
+  $("edit-campaign").innerHTML = rows.filter((r) => state.defs.editable[r.status].length)
+    .map((r) => `<option value="${r.campaign_id}">${esc(r.name)} (${esc(r.status)})</option>`).join("");
+  document.querySelectorAll("button.edit").forEach((b) => (b.onclick = () => {
+    $("edit-box").open = true;
+    $("edit-campaign").value = b.dataset.id;
+    fillEdit(Number(b.dataset.id));
+    $("edit-box").scrollIntoView({ block: "nearest" });
   }));
   $("utm-campaign").innerHTML = rows.filter((r) => r.status !== "cancelled")
     .map((r) => `<option value="${esc(r.utm_campaign)}">${esc(r.name)}</option>`).join("");
@@ -333,6 +345,45 @@ async function addCampaign(ev) {
     $("campaign-msg").textContent = `Added '${c.name}' as ${c.status} (utm_campaign=${c.utm_campaign}).`;
     ev.target.reset();
     refresh();
+  } catch (e) { $("campaign-msg").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+}
+
+const EDIT_FIELDS = ["name", "budget", "start_date", "end_date", "owner", "utm_campaign", "note"];
+
+async function fillEdit(id) {
+  const c = state.campaigns.find((r) => r.campaign_id === id);
+  if (!c) return;
+  const f = $("edit-form");
+  const allowed = state.defs.editable[c.status];
+  for (const k of EDIT_FIELDS) { f[k].value = c[k] ?? ""; f[k].disabled = !allowed.includes(k); }
+  $("edit-rule").textContent = `This campaign is ${c.status}; it can change: ${allowed.join(", ")}.` +
+    (["active", "paused"].includes(c.status) ? " Its budget cannot go below what it has spent, and its end date cannot move before its last day with spend." : "");
+  const log = await api(`/api/campaigns/${id}/changes`);
+  $("change-log").innerHTML = log.length
+    ? `<tr><th class="text">When</th><th class="text">Who</th><th class="text">Field</th><th class="text">Old</th><th class="text">New</th><th class="text">Reason</th></tr>` +
+      log.map((l) => `<tr>${[l.changed_at, l.changed_by, l.field, l.old_value, l.new_value, l.reason].map((v) => `<td class="text">${esc(v)}</td>`).join("")}</tr>`).join("")
+    : `<tr><td class="text">No changes recorded for this campaign.</td></tr>`;
+}
+
+async function saveEdit(ev) {
+  ev.preventDefault();
+  const f = ev.target;
+  const id = Number(f.campaign.value);
+  const c = state.campaigns.find((r) => r.campaign_id === id);
+  const changes = {};
+  for (const k of EDIT_FIELDS) {
+    if (f[k].disabled) continue;
+    const v = k === "budget" ? Number(f[k].value) : f[k].value;
+    if (v !== c[k]) changes[k] = v;
+  }
+  if (!Object.keys(changes).length) { $("campaign-msg").innerHTML = `<span class="error">Nothing was changed.</span>`; return; }
+  try {
+    await api(`/api/campaigns/${id}`, { method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ changes, changed_by: f.changed_by.value, reason: f.reason.value }) });
+    $("campaign-msg").textContent = `Saved: ${Object.keys(changes).join(", ")}.`;
+    await refresh();
+    $("edit-campaign").value = id;
+    fillEdit(id);
   } catch (e) { $("campaign-msg").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
 }
 

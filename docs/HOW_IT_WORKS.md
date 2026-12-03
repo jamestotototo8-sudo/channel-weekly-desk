@@ -176,6 +176,15 @@ one row (100) and rejects the rest; readable money 139.25 = 100 loaded + 39.25 r
   per campaign, so two overlapping campaigns on Facebook would both claim the same spend.
 - **Status changes**: draft -> planned -> active -> paused <-> active -> completed;
   draft, planned or paused -> cancelled. Completed and cancelled are final.
+- **Editing**: before launch (draft, planned) every field but the account can change. Once a
+  campaign is live (active, paused) only the budget, end date, owner, name and note can, because
+  links carrying its UTM value are already out and its start date has passed. A live budget
+  cannot be cut below what has already been spent, and the end date cannot move before the last
+  day with spend. Completed and cancelled campaigns are read-only. Every changed field, and every
+  status change, is written to a change log with who, when, old value, new value and reason, so
+  "why did the March budget change?" has an answer. Example (`tests/test_plan.py`): an active
+  campaign that has spent 5 x 100 = 500 refuses a budget of 499.99 and an end date before its
+  last spend day, and accepts 500.
 - **Demo plan**: one campaign per channel per calendar month. Budget = average daily spend in
   the 28 days before the month x days in the month, rounded to 100 (10 below 1,000). Labelled
   "illustrative" because no real plan was published with the data.

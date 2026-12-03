@@ -5,7 +5,12 @@ Rules
   channel with overlapping dates are refused, because the data has spend per channel,
   not per campaign, and the spend would be counted against both budgets;
 * a campaign's UTM campaign value is a lowercase slug and unique per account;
-* status changes follow TRANSITIONS; 'completed' and 'cancelled' are final.
+* status changes follow TRANSITIONS; 'completed' and 'cancelled' are final;
+* what can be edited depends on status (EDITABLE): before launch everything but the
+  account; once live, only the budget, end date, owner, name and note, because links
+  carrying the UTM value are already out and the start has already happened. A live
+  campaign's budget cannot be cut below what it has already spent, and its end date
+  cannot move before the last day it spent. Every edit is logged with who, when and why.
 """
 from __future__ import annotations
 
@@ -26,6 +31,12 @@ TRANSITIONS = {
 }
 SLUG = re.compile(r"^[a-z0-9]+(?:[_-][a-z0-9]+)*$")
 ILLUSTRATIVE = "illustrative budget: 28-day average daily spend before the start x campaign days"
+
+
+PRE_LAUNCH = {"name", "channel", "budget", "start_date", "end_date", "owner", "utm_campaign", "note"}
+LIVE = {"name", "budget", "end_date", "owner", "note"}
+EDITABLE = {"draft": PRE_LAUNCH, "planned": PRE_LAUNCH, "active": LIVE, "paused": LIVE,
+            "completed": set(), "cancelled": set()}
 
 
 class PlanError(ValueError):
@@ -124,7 +135,57 @@ def list_campaigns(conn: sqlite3.Connection, account: str | None = None) -> list
     return [dict(r) for r in conn.execute(sql, (account,) if account else ())]
 
 
-def change_status(conn: sqlite3.Connection, campaign_id: int, new_status: str) -> dict:
+def _log(conn: sqlite3.Connection, campaign_id: int, by: str, field: str, old, new, reason: str) -> None:
+    conn.execute(
+        "INSERT INTO campaign_changes(campaign_id, changed_at, changed_by, field, old_value, new_value, reason) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (campaign_id, dt.datetime.now().isoformat(timespec="seconds"), by, field, str(old), str(new), reason))
+
+
+def _spent_so_far(conn: sqlite3.Connection, c: dict) -> tuple[float, str | None]:
+    return tuple(conn.execute(
+        "SELECT COALESCE(SUM(spend), 0), MAX(CASE WHEN spend > 0 THEN date END) FROM channel_daily "
+        "WHERE account = ? AND channel = ? AND date BETWEEN ? AND ?",
+        (c["account"], c["channel"], c["start_date"], c["end_date"])).fetchone())
+
+
+def update_campaign(conn: sqlite3.Connection, campaign_id: int, changes: dict, changed_by: str,
+                    reason: str = "") -> dict:
+    """Apply `changes` (field -> new value) if the status allows them; log each changed field."""
+    c = get_campaign(conn, campaign_id)
+    if not str(changed_by).strip():
+        raise PlanError("changed_by is required: say who made the change")
+    allowed = EDITABLE[c["status"]]
+    refused = sorted(set(changes) - allowed)
+    if refused:
+        can = ", ".join(sorted(allowed)) or "nothing (final status)"
+        raise PlanError(f"a {c['status']} campaign cannot change {', '.join(refused)}; it can change: {can}")
+    new = validate(conn, {**c, **changes}, campaign_id)
+    if c["status"] in ("active", "paused"):
+        spent, last_day = _spent_so_far(conn, c)
+        if new["budget"] < round(spent, 2):
+            raise PlanError(f"budget {new['budget']:,.2f} is below the {spent:,.2f} already spent")
+        if last_day and new["end_date"] < last_day:
+            raise PlanError(f"end_date {new['end_date']} is before {last_day}, the last day with spend")
+    diff = {f: new[f] for f in changes if new[f] != c[f]}
+    with conn:
+        for f, v in diff.items():
+            _log(conn, campaign_id, changed_by, f, c[f], v, reason)
+        if diff:
+            conn.execute(f"UPDATE campaigns SET {', '.join(f'{f} = ?' for f in diff)} WHERE id = ?",
+                         (*diff.values(), campaign_id))
+    return get_campaign(conn, campaign_id)
+
+
+def change_log(conn: sqlite3.Connection, campaign_id: int) -> list[dict]:
+    get_campaign(conn, campaign_id)
+    return [dict(r) for r in conn.execute(
+        "SELECT changed_at, changed_by, field, old_value, new_value, reason FROM campaign_changes "
+        "WHERE campaign_id = ? ORDER BY id", (campaign_id,))]
+
+
+def change_status(conn: sqlite3.Connection, campaign_id: int, new_status: str, changed_by: str = "",
+                  reason: str = "") -> dict:
     c = get_campaign(conn, campaign_id)
     if new_status not in STATUSES:
         raise PlanError(f"status must be one of: {', '.join(STATUSES)}")
@@ -133,6 +194,7 @@ def change_status(conn: sqlite3.Connection, campaign_id: int, new_status: str) -
         raise PlanError(f"cannot move from {c['status']} to {new_status}; allowed: {allowed}")
     with conn:
         conn.execute("UPDATE campaigns SET status = ? WHERE id = ?", (new_status, campaign_id))
+        _log(conn, campaign_id, changed_by or "unknown", "status", c["status"], new_status, reason)
     c["status"] = new_status
     return c
 

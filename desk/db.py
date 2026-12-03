@@ -70,6 +70,18 @@ CREATE TABLE IF NOT EXISTS campaigns (
     UNIQUE (account, utm_campaign)
 );
 
+-- Who changed which field of a campaign, when, and why. Status changes are logged too.
+CREATE TABLE IF NOT EXISTS campaign_changes (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id  INTEGER NOT NULL REFERENCES campaigns(id),
+    changed_at   TEXT NOT NULL,
+    changed_by   TEXT NOT NULL,
+    field        TEXT NOT NULL,
+    old_value    TEXT NOT NULL,
+    new_value    TEXT NOT NULL,
+    reason       TEXT NOT NULL DEFAULT ''
+);
+
 CREATE INDEX IF NOT EXISTS channel_daily_by_import ON channel_daily(import_id);
 CREATE INDEX IF NOT EXISTS outcomes_daily_by_import ON outcomes_daily(import_id);
 """
