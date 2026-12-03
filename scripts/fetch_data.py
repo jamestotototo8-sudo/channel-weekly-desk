@@ -10,9 +10,11 @@ Dataset for Several eCommerce Brands. figshare. Dataset.
 https://doi.org/10.6084/m9.figshare.25314841.v3
 
 The full file (about 37 MB) stays in data/raw/, which git ignores. The sample keeps
-the original columns for three brand time series and their last 104 complete ISO
-weeks, so the tests and the demo run offline. Two years, so that a spend profile
-from the same weeks a year earlier can be learned and back-tested.
+the original columns for three brand time series and every complete ISO week from
+Monday 4 October 2021 (or the brand's first complete week, if later) to its last
+complete week, so the tests and the demo run offline. That covers two November-December
+peaks with the year before them in the sample: 2023, on which the seasonal spread rule
+was chosen, and 2022, which can then test it out of sample.
 """
 from __future__ import annotations
 
@@ -42,7 +44,7 @@ SAMPLE_SERIES = [
     "3340d86d751fe8213235565e69512aa2",
     "cea862c0fa5df8b9977ed673946a1cd7",
 ]
-SAMPLE_WEEKS = 104
+SAMPLE_FROM = dt.date(2021, 10, 4)  # a Monday, four weeks before the 2021 peak months
 
 
 def _get(url: str) -> bytes:
@@ -80,11 +82,13 @@ def download() -> dict:
     }
 
 
-def last_complete_weeks(dates: list[str], weeks: int) -> tuple[str, str]:
-    """Window of `weeks` whole ISO weeks (Mon-Sun) ending on the last Sunday in `dates`."""
-    last = dt.date.fromisoformat(max(dates))
-    end = last - dt.timedelta(days=(last.isoweekday() % 7))  # back to Sunday
-    start = end - dt.timedelta(days=7 * weeks - 1)
+def complete_weeks(dates: list[str], not_before: dt.date) -> tuple[str, str]:
+    """First Monday on or after both `not_before` and the first date, to the last Sunday in `dates`:
+    whole ISO weeks only."""
+    first, last = dt.date.fromisoformat(min(dates)), dt.date.fromisoformat(max(dates))
+    first = max(first, not_before)
+    start = first + dt.timedelta(days=(7 - first.weekday()) % 7)  # forward to Monday
+    end = last - dt.timedelta(days=(last.isoweekday() % 7))       # back to Sunday
     return start.isoformat(), end.isoformat()
 
 
@@ -96,7 +100,7 @@ def cut_sample(raw_csv: Path) -> list[dict]:
     keep = []
     for series in SAMPLE_SERIES:
         mine = [r for r in rows if r["MMM_TIMESERIES_ID"] == series]
-        start, end = last_complete_weeks([r["DATE_DAY"] for r in mine], SAMPLE_WEEKS)
+        start, end = complete_weeks([r["DATE_DAY"] for r in mine], SAMPLE_FROM)
         keep += sorted((r for r in mine if start <= r["DATE_DAY"] <= end), key=lambda r: r["DATE_DAY"])
     SAMPLE_DIR.mkdir(parents=True, exist_ok=True)
     with open(SAMPLE_DIR / "conjura_sample.csv", "w", newline="", encoding="utf-8") as fh:
@@ -123,7 +127,7 @@ def main() -> None:
             "source_page": "https://figshare.com/articles/dataset/25314841",
             "api_record": API_URL,
             "sample_series": SAMPLE_SERIES,
-            "sample_weeks": SAMPLE_WEEKS,
+            "sample_from": SAMPLE_FROM.isoformat(),
             "sample_rows": len(rows),
             "sample_sha256": hashlib.sha256(sample_bytes).hexdigest(),
             "accounts": conjura.accounts(rows),

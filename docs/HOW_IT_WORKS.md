@@ -52,8 +52,8 @@ One channel, two days (test: `tests/test_metrics.py`):
   got half the say.
 - CPC = 150 / 210 = 0.714; CPM = 150 / 12,000 x 1000 = **12.50**.
 
-On the real sample the shortcut was off by up to +116% for CPM on one Google video channel and
-by 21.67% for blended CPA on the GBP brand (`bench/results.md`).
+On the real sample the shortcut was off by up to +1,091% for CPM on a low-volume Meta channel
+(brand-3340d86d) and by 9.82% for blended CPA on the GBP brand (`bench/results.md`).
 
 ### Worked example: blended figures
 
@@ -67,8 +67,8 @@ Paid spend 150, paid clicks 210; the shop recorded 12 purchases (5 from new cust
 
 Blended figures include purchases that would have happened without any ads, so they flatter
 paid media. They are still the honest number when purchases are not attributed. On the real
-sample, brand-ac9965a4 over all 104 weeks: 7,943,753.72 USD paid spend (with the held-back Meta
-week missing) / 270,988 purchases = 29.31 USD blended CPA, as the dashboard tile shows.
+sample, brand-ac9965a4 over all 116 weeks: 8,888,820.76 USD paid spend (with the held-back Meta
+week missing) / 294,893 purchases = 30.14 USD blended CPA, as the dashboard tile shows.
 
 ## 3. Pacing: spend against budget
 
@@ -94,8 +94,8 @@ and there are four methods (`desk/spread.py`; the page has a selector):
   back to the straight line and says so. In the demo, campaigns in each brand's first year fall
   back, because the sample starts there.
 - **Seasonal**: same days last year for a campaign with any day in November or December, the
-  straight line for every other campaign. It exists because of the back-test below: last year's
-  shape helped in the peak and hurt elsewhere.
+  straight line for every other campaign. It came from the back-test below: last year's
+  shape helped in the 2023 peak and hurt elsewhere. The 2022 peak, held out, did not confirm it.
 
 Then for every method:
 
@@ -178,23 +178,27 @@ units, mean 17.5 x 1.587 / 8 = **3.47 points**, and no day leaves the +-10% band
 Friday, is at 90.7%).
 
 A method other than the straight line is recommended for a channel only if it cuts false-alarm
-days by at least 5 points of the days judged. On the real sample neither did, on any channel
-(README, Results). The weekday shape there is within about +-10% of an average day, small next to
-swings within the month. Last year's shape, judged like for like on the campaigns that have a
-year of history, raised fewer false alarms in November and December for two brands (for the
-Apparel brand 8% against 33%) but more in other months (for brand-ac9965a4, 53% against 33%):
-outside the season, last year's daily ups and downs are mostly noise that this year does not repeat.
-The seasonal method takes the straight line's result outside November-December and last year's
-inside, so its false-alarm share is a mix of the two: 13.6% for the Apparel brand against 17.6% for
-the straight line, and within 0.3 points of the straight line for the other two. It is the only
-method the back-test recommends on any channel (Google paid search for brand-ac9965a4). Be careful
-with that result: the rule was written after seeing these months, and the Apparel gain comes from
-two campaigns. A fair test needs a third year that played no part in choosing the rule.
+days by at least 5 points of the days judged. On the real sample the weekday and last-year methods never
+did (README, Results). The weekday shape there is within about +-10% of an average day, small next
+to swings within the month. Last year's shape, judged like for like on the campaigns that have a
+year of history, raised more false alarms outside November-December for every brand (for
+brand-ac9965a4, 52% against 32%): last year's daily ups and downs are mostly noise that this year
+does not repeat.
+
+The seasonal method takes the straight line outside November-December and last year's shape
+inside. It was written after seeing the 2023 peak, where last year's shape helped two brands (for
+the Apparel brand 8% false alarms against 33%). A rule chosen by looking at some months has to be
+judged on other months, so the sample was extended back to October 2021, which adds a second peak,
+November-December 2022 against 2021. There the gain did not repeat: last year's shape helped
+brand-ac9965a4 (62% against 68%) and hurt the other two (Apparel 39% against 29%). The back-test
+still recommends the seasonal method on one channel (Google paid search, brand-ac9965a4), but one
+brand out of three is not enough to make it the default. This is the general lesson: a gain found
+on the same data that suggested the rule is a hypothesis until other data agrees.
 A third to a half of the days judged looked off-pace under every method although every month
 ended on budget. The page splits those false alarms by how far into the campaign the check was made
 (days 7-13, 14-20, 21-27, 28 on). Pace compares totals to date, and early in a month those totals
 are small, so one slow or busy day moves the percentage a lot; by the last week the total to date
-is most of the month and the same day barely moves it. On the real sample 54% to 67% of checks in
+is most of the month and the same day barely moves it. On the real sample 50% to 69% of checks in
 days 7-13 were false alarms and under 5% from day 28 on. In the hand-checked test (`test_flag_rates_by_hand`),
 a 14-day campaign spending 60 a day in week 1 and 140 a day in week 2 (1,400 in all) is flagged on
 days 7 to 11 (day 7: 420 / 1,400 = 30% spent against 7/14 = 50% expected, pace 60%) and on pace
@@ -246,8 +250,8 @@ tapered band does not (89.1 > 100 - 11.28 = 88.72). Over days 7-13 the fixed ban
 alarms and the tapered band 4. Both catch the 20% overspend on days 12 and 13 only (112.0 is above
 110 and above 110.80), and the 20% underspend on all 7 days.
 
-On the real sample (README, Results) the tapered band cut false alarms in days 7-13 by 17 to 22
-points and caught 11 to 19 points fewer real misses. Fixed is the default: it is the rule a
+On the real sample (README, Results) the tapered band cut false alarms in days 7-13 by 16 to 21
+points and caught 11 to 20 points fewer real misses. Fixed is the default: it is the rule a
 budget owner expects. Tapered is right when false alarms cost more than a week's delay, for
 example when every flag triggers a call with an agency.
 
@@ -359,14 +363,14 @@ judged against, for example "120.0% (+-21.0%)" on day 7 of a 31-day campaign und
 - *What stops double counting?* The key (account, date, channel) is unique in the database, and
   the importer compares values before loading.
 - *Why not just widen the band?* Because it also hides real overspends. The back-test shows both
-  sides: the tapered band removes 17 to 22 points of false alarms early in the month and catches
-  11 to 19 points fewer real 20% misses.
+  sides: the tapered band removes 16 to 21 points of false alarms early in the month and catches
+  11 to 20 points fewer real 20% misses.
 - *Why not always use the weekday method?* It needs 8 weeks of history, it is harder to check
   by hand, and on this data it made no real difference. The back-test table shows per channel
   whether it would.
 - *Why not always use last year?* It needs a full year of history, and it copies last year's
-  one-off days. On this data it helped in the November and December peak and hurt in the other
-  months, so it is worth choosing for a seasonal flight, not as a default. The seasonal method
-  does exactly that choice for you, by calendar month.
+  one-off days. On this data it hurt outside November-December, and inside them it helped
+  in one peak and not in the other. The seasonal method uses it only in those two months; it is
+  offered, not the default, because the held-out 2022 peak did not confirm the 2023 gain.
 - *What would change with real attribution?* If an export has per-channel `conversions` and
   `conversion_value` columns, the same code shows channel conversion rate, CPA and ROAS.

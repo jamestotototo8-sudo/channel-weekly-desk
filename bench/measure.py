@@ -101,14 +101,15 @@ def like_for_like(conn, account: str) -> list[list]:
         tally = defaultdict(lambda: [0, 0])  # season -> [days judged, false alarms]
         for c in campaigns:
             scored = backtest.judged_days(conn, c, method)
-            season = "nov_dec" if c["start_date"][5:7] in ("11", "12") else "other"
+            season = f"peak {c['start_date'][:4]}" if c["start_date"][5:7] in ("11", "12") else "other"
             for d in scored[0] if scored else []:
                 for key in (season, "all"):
                     tally[key][0] += 1
                     tally[key][1] += backtest.flag(d, "fixed") not in (None, "on pace")
         pct = {k: f"{v[1] / v[0] * 100:.1f}%" if v[0] else "-" for k, v in tally.items()}
-        out.append([account, method, len(campaigns), tally["all"][0], pct["all"], pct.get("nov_dec", "-"),
-                    pct.get("other", "-")])
+        peaks = sum(c["start_date"][5:7] in ("11", "12") for c in campaigns)
+        out.append([account, method, len(campaigns), peaks, tally["all"][0], pct["all"],
+                    pct.get("peak 2022", "-"), pct.get("peak 2023", "-"), pct.get("other", "-")])
     return out
 
 
@@ -141,9 +142,11 @@ def spread_backtest() -> str:
             + md_table(["account", "method", "channels", "campaign-days judged", "mean error (pp)",
                         "false-alarm days", "channels where recommended"], rows)
             + "\n\nLike for like: only campaigns whose days a year earlier are all in the sample (so the "
-              "last-year method did not fall back), split by campaign month. Fixed +-10% band.\n\n"
-            + md_table(["account", "method", "campaigns", "days judged", "false alarms, all months",
-                        "November and December", "other months"], seasonal)
+              "last-year method did not fall back), split by campaign month. Fixed +-10% band. "
+              "The seasonal rule was chosen after seeing the 2023 peak; the 2022 peak (judged against 2021) was "
+              "added to the sample afterwards and played no part in choosing it.\n\n"
+            + md_table(["account", "method", "campaigns", "of which Nov-Dec", "days judged", "false alarms, all months",
+                        "Nov-Dec 2022 (held out)", "Nov-Dec 2023 (rule chosen here)", "other months"], seasonal)
             + "\n\nFlag rates by band rule and how far into the campaign the check is made (all channels). "
               f"Caught = days flagged ahead (behind) in a replay where the campaign ended {backtest.MISS:.0%} over "
               "(under) budget with the same daily shape. Tapered band = +-10% x sqrt(campaign days / days elapsed).\n\n"
@@ -200,7 +203,7 @@ def main() -> None:
         "days across 3 brand time series).",
         "## 1. Import reconciliation\n\nThe sample load holds back one Meta week, as the demo does; the messy export then brings it in, and is imported twice to show that a re-import adds nothing.\n\n" + reconciliation(),
         "## 2. Ratio of sums vs mean of daily ratios\n\n"
-        "gap = (mean of daily ratios - ratio of sums) / ratio of sums, over each account's 104 weeks. "
+        "gap = (mean of daily ratios - ratio of sums) / ratio of sums, over each account's whole sample. "
         "Positive means the shortcut overstates the metric.\n\n" + ratio_gaps(conn),
         "## 3. Withheld channel-week cells (full sample, nothing held back)\n\n" + withheld(conn),
         "## 4. Budget spread back-test\n\n"

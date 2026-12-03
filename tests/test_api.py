@@ -30,7 +30,7 @@ def test_dashboard_payload(client):
     r = client.get("/api/dashboard", params={"account": ACC})
     assert r.status_code == 200
     body = r.json()
-    assert body["weeks"][0] == "2022-W02" and body["weeks"][-1] == "2024-W01"
+    assert body["weeks"][0] == "2021-W42" and body["weeks"][-1] == "2024-W01"
     assert body["withheld"]["cpa"]["share_pct"] == 100.0
     # TikTok spend stops in late December: those two weeks have no impressions, so CTR is withheld
     assert body["withheld"]["ctr"]["reasons"] == {"no impressions recorded": 2}

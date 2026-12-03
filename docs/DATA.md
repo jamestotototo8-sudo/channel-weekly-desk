@@ -40,22 +40,25 @@ can only be shown *blended* (all paid spend against all purchases), never per ch
 
 ## The committed sample
 
-`data/sample/conjura_sample.csv`: 2,184 rows (773 KB), the last 104 complete ISO
-weeks (Monday to Sunday) of three time series:
+`data/sample/conjura_sample.csv`: 2,597 rows (898 KB), every complete ISO week (Monday to
+Sunday) from Monday 4 October 2021, or the brand's first complete week if later, to its last
+complete week, for three time series:
 
-| account in the app | vertical | currency | dates |
-|---|---|---|---|
-| brand-ac9965a4 | Food & Drink | USD | 2022-01-10 to 2024-01-07 |
-| brand-3340d86d | Beauty & Fitness | USD | 2022-01-31 to 2024-01-28 |
-| brand-cea862c0 | Apparel | GBP | 2022-05-02 to 2024-04-28 |
+| account in the app | vertical | currency | dates | days |
+|---|---|---|---|---|
+| brand-ac9965a4 | Food & Drink | USD | 2021-10-18 to 2024-01-07 | 812 |
+| brand-3340d86d | Beauty & Fitness | USD | 2021-10-04 to 2024-01-28 | 847 |
+| brand-cea862c0 | Apparel | GBP | 2021-10-04 to 2024-04-28 | 938 |
 
-The first two cross a year end, which exercises ISO week numbering (2023-W52 is
-followed by 2024-W01). The GBP brand is there so the importer's currency check has
-something to reject when a GBP file is loaded into a USD account.
+All three cross year ends, which exercises ISO week numbering (2023-W52 is followed by
+2024-W01). The GBP brand is there so the importer's currency check has something to reject
+when a GBP file is loaded into a USD account.
 
-Two years rather than a few months so that each day of the second year has the same
-day 52 weeks earlier in the sample: the "same days last year" budget spread needs it,
-and the back-test can then judge that spread on a full year of campaigns.
+Why from October 2021: the "same days last year" budget spread needs the days a year earlier,
+and the back-test needs November-December peaks that have them. Starting in October 2021 gives
+two: 2022 (against 2021) and 2023 (against 2022). The seasonal spread rule was chosen on the
+2023 peak; the sample was then extended back from 104 weeks to this start so the 2022 peak could
+test the rule out of sample.
 
 ## How the app reads it
 

@@ -27,8 +27,8 @@
     "cea862c0fa5df8b9977ed673946a1cd7"
   ],
   "sample_weeks": 104,
-  "sample_rows": 2184,
-  "sample_sha256": "137237e48f6f767b4c36aeb5b0484a09b5fb014e99523c62f3e673bb7d73f4d6",
+  "sample_rows": 2597,
+  "sample_sha256": "7f3993e78c12cfcf7ecc3543ce438cf155fe5ab8ade51d5411a3269837f0e8df",
   "accounts": {
     "brand-ac9965a4": {
       "label": "brand-ac9965a4 (Food & Drink, All Territories, USD)",
@@ -42,5 +42,6 @@
       "label": "brand-cea862c0 (Apparel, All Territories, GBP)",
       "currency": "GBP"
     }
-  }
+  },
+  "sample_from": "2021-10-04"
 }

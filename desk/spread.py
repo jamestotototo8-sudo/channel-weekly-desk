@@ -18,8 +18,9 @@ Four methods:
   one-off days along with its pattern.
 
 * seasonal: last_year for a campaign with any day in the November-December peak, the straight
-  line for every other campaign. The back-test (README, Results) found last year's shape cut false
-  alarms in the peak and raised them in other months; this rule keeps only the part that helped.
+  line for every other campaign. Chosen because last year's shape cut false alarms in the
+  2023 peak and raised them in other months; on the held-out 2022 peak it helped one brand of
+  three (README, Results), so it is an option, not the default.
 
 Each method falls back to the straight line, with the reason, when its history is missing.
 """
