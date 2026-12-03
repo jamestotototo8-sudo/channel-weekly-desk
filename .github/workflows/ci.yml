@@ -28,3 +28,4 @@ jobs:
           curl -fsS http://127.0.0.1:8123/ | grep -q "channel-weekly-desk"
           curl -fsS -o /tmp/report.xlsx "http://127.0.0.1:8123/api/report.xlsx?account=brand-ac9965a4"
           test -s /tmp/report.xlsx
+          curl -fsS "http://127.0.0.1:8123/report/print?account=brand-ac9965a4&band=tapered" | grep -q "pace band: tapered"

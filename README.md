@@ -182,6 +182,8 @@ alarms come from spend ramping up inside the month, which no band width separate
 under-spending. The default stays fixed; the tapered band suits a reader who would rather hear
 about a problem a week later than chase false ones.
 
+![Back-test table on the page: false alarms and caught over- and underspends by spread method, band rule and days into the campaign](docs/pace-bands.png)
+
 ![Campaign edit form with its change log, and the back-test table comparing the two budget spread methods per channel](docs/plan-and-pacing.png)
 
 **Timing** (median of repeated runs, Python 3.12 on an Apple Silicon Mac; varies by machine):
