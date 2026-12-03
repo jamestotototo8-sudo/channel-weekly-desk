@@ -39,7 +39,8 @@ def _change(new, old) -> float | None:
     return round(v, 1) if v is not None else None
 
 
-def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = None) -> dict:
+def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = None,
+                  method: str = "straight_line") -> dict:
     acc = conn.execute("SELECT * FROM accounts WHERE key = ?", (account,)).fetchone()
     if acc is None:
         raise ValueError(f"unknown account '{account}'")
@@ -49,7 +50,7 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
     prev = previous_week(week)
     cur_rows = {r["channel"]: r for r in analytics.channel_table(conn, account, week)}
     prev_rows = {r["channel"]: r for r in analytics.channel_table(conn, account, prev)}
-    budgets = {r["channel"]: r for r in pacing.weekly_spend_vs_budget(conn, account) if r["week"] == week}
+    budgets = {r["channel"]: r for r in pacing.weekly_spend_vs_budget(conn, account, method=method) if r["week"] == week}
 
     channels = []
     for ch in sorted(set(cur_rows) | set(budgets)):
@@ -82,14 +83,14 @@ def weekly_report(conn: sqlite3.Connection, account: str, week: str | None = Non
         blended[f"{k}_change_pct"] = _change(blended_now[k], blended_prev[k])
 
     campaigns = [pacing.campaign_pacing(conn, c, min(dt.date.fromisoformat(week_dates(week)[1]),
-                                                     pacing.last_data_date(conn, account)))
+                                                     pacing.last_data_date(conn, account)), method)
                  for c in plan.list_campaigns(conn, account)
                  if c["status"] != "cancelled" and c["start_date"] <= week_dates(week)[1]
                  and c["end_date"] >= week_dates(week)[0]]
     start, end = week_dates(week)
     report = {
         "account": account, "label": acc["label"], "currency": acc["currency"], "week": week,
-        "week_start": start, "week_end": end, "previous_week": prev,
+        "week_start": start, "week_end": end, "previous_week": prev, "pacing_method": method,
         "channels": channels, "blended": blended, "campaigns": campaigns,
     }
     report["explanations"] = explain(report)
@@ -174,7 +175,7 @@ def to_csv(r: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([safe_text(f"Weekly report {r['week']} ({r['week_start']} to {r['week_end']}), "
-                          f"{r['label']}, amounts in {r['currency']}")])
+                          f"{r['label']}, amounts in {r['currency']}, budget spread: {r['pacing_method']}")])
     w.writerow([h for _, h in CHANNEL_COLUMNS])
     for row in r["channels"]:
         w.writerow([_cell(row, k) for k, _ in CHANNEL_COLUMNS])
@@ -213,7 +214,8 @@ def to_xlsx(r: dict) -> bytes:
     ws.title = "Summary"
     ws.append([safe_text(f"Weekly report {r['week']} ({r['week_start']} to {r['week_end']})")])
     ws["A1"].font = Font(bold=True, size=13)
-    ws.append([safe_text(f"Account: {r['label']}; amounts in {r['currency']}")])
+    ws.append([safe_text(f"Account: {r['label']}; amounts in {r['currency']}; "
+                         f"budget spread: {r['pacing_method']}")])
     ws.append([])
     ws.append(["Blended (all paid channels vs business-wide outcomes)", "This week", "Previous week", "Change %"])
     for key, label in BLENDED_ROWS:

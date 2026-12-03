@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import analytics, db, funnel, importer, metrics, pacing, plan, report, sample, utm
+from . import analytics, backtest, db, funnel, importer, metrics, pacing, plan, report, sample, spread, utm
 from .conjura import PAID_CHANNELS
 
 STATIC = Path(__file__).parent / "static"
@@ -71,6 +71,10 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
     def index():
         return FileResponse(STATIC / "index.html")
 
+    def check_method(method: str) -> None:
+        if method not in spread.METHODS:
+            raise HTTPException(400, f"pacing method must be one of: {', '.join(spread.METHODS)}")
+
     @app.get("/api/accounts")
     def accounts():
         with lock:
@@ -84,12 +88,15 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             "transitions": {k: sorted(v) for k, v in plan.TRANSITIONS.items()},
             "metrics": {k: {"label": a, "formula": b, "needs": c} for k, (a, b, c) in metrics.DEFINITIONS.items()},
             "date_formats": list(importer.DATE_FORMATS),
+            "pacing_methods": list(spread.METHODS),
         }
 
     @app.get("/api/dashboard")
-    def dashboard(account: str, channel: str | None = None, week: str | None = None):
+    def dashboard(account: str, channel: str | None = None, week: str | None = None,
+                  method: str = "straight_line"):
         if channel and channel not in PAID_CHANNELS:
             raise HTTPException(400, f"unknown channel '{channel}'")
+        check_method(method)
         with lock:
             acc = account_or_404(account)
             cw = analytics.channel_week_table(conn, account, channel)
@@ -103,8 +110,8 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
                 "channel_table": analytics.channel_table(conn, account, week),
                 "blended_by_week": analytics.blended_by_week(conn, account),
                 "blended_total": analytics.blended_total(conn, account, week),
-                "weekly_budget": pacing.weekly_spend_vs_budget(conn, account, channel),
-                "channel_budget": pacing.channel_spend_vs_budget(conn, account),
+                "weekly_budget": pacing.weekly_spend_vs_budget(conn, account, channel, method),
+                "channel_budget": pacing.channel_spend_vs_budget(conn, account, method=method),
                 "funnel": funnel.funnel(conn, account, week, channel),
                 "withheld": analytics.withheld_share(cw),
             }
@@ -115,12 +122,21 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             account_or_404(account)
             return analytics.ratio_gap(conn, account)
 
-    # ------------------------------------------------------------ plan
-    @app.get("/api/campaigns")
-    def campaigns(account: str):
+    @app.get("/api/pacing-methods")
+    def pacing_methods(account: str):
         with lock:
             account_or_404(account)
-            return [pacing.campaign_pacing(conn, c) for c in plan.list_campaigns(conn, account)]
+            rows = backtest.compare_methods(conn, account)
+        return {"rows": rows, "recommended": backtest.recommend(rows), "min_gain_pp": backtest.MIN_GAIN_PP,
+                "first_judged_day": backtest.FIRST_JUDGED_DAY, "band_pct": pacing.ON_PACE_BAND}
+
+    # ------------------------------------------------------------ plan
+    @app.get("/api/campaigns")
+    def campaigns(account: str, method: str = "straight_line"):
+        check_method(method)
+        with lock:
+            account_or_404(account)
+            return [pacing.campaign_pacing(conn, c, method=method) for c in plan.list_campaigns(conn, account)]
 
     @app.post("/api/campaigns", status_code=201)
     def create_campaign(body: CampaignIn):
@@ -208,29 +224,30 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
             return utm.check_link(body.url, known(body.account))
 
     # ------------------------------------------------------------ report
-    def build_report(account: str, week: str | None) -> dict:
+    def build_report(account: str, week: str | None, method: str) -> dict:
+        check_method(method)
         account_or_404(account)
         try:
-            return report.weekly_report(conn, account, week)
+            return report.weekly_report(conn, account, week, method)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
 
     @app.get("/api/report")
-    def weekly(account: str, week: str | None = None):
+    def weekly(account: str, week: str | None = None, method: str = "straight_line"):
         with lock:
-            return build_report(account, week)
+            return build_report(account, week, method)
 
     @app.get("/api/report.csv")
-    def weekly_csv(account: str, week: str | None = None):
+    def weekly_csv(account: str, week: str | None = None, method: str = "straight_line"):
         with lock:
-            r = build_report(account, week)
+            r = build_report(account, week, method)
         return Response(report.to_csv(r), media_type="text/csv", headers={
             "Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.csv"'})
 
     @app.get("/api/report.xlsx")
-    def weekly_xlsx(account: str, week: str | None = None):
+    def weekly_xlsx(account: str, week: str | None = None, method: str = "straight_line"):
         with lock:
-            r = build_report(account, week)
+            r = build_report(account, week, method)
         return Response(report.to_xlsx(r),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.xlsx"'})

@@ -10,7 +10,7 @@ const CHANNEL_COLORS = {
 const BUDGET_GRAY = "#c9c9c4";
 const TEXT2 = "#666666";
 
-const state = { account: "", channel: "", week: "", defs: null, data: null, currency: "" };
+const state = { account: "", channel: "", week: "", method: "straight_line", defs: null, data: null, currency: "" };
 const $ = (id) => document.getElementById(id);
 const charts = {};
 
@@ -56,6 +56,7 @@ async function init() {
   $("account").onchange = () => { state.account = $("account").value; state.channel = ""; state.week = ""; refresh(); };
   $("channel").onchange = () => { state.channel = $("channel").value; refresh(); };
   $("week").onchange = () => { state.week = $("week").value; refresh(); };
+  $("method").onchange = () => { state.method = $("method").value; refresh(); };
   $("campaign-form").onsubmit = addCampaign;
   $("import-form").onsubmit = importFile;
   $("utm-form").onsubmit = buildUtm;
@@ -65,14 +66,18 @@ async function init() {
 
 async function refresh() {
   $("status").textContent = "loading...";
-  const q = new URLSearchParams({ account: state.account });
+  const acc = new URLSearchParams({ account: state.account, method: state.method });
+  const q = new URLSearchParams(acc);
   if (state.channel) q.set("channel", state.channel);
   if (state.week) q.set("week", state.week);
+  const rq = new URLSearchParams(acc);
+  if (state.week) rq.set("week", state.week);
   try {
-    const [data, campaigns, report] = await Promise.all([
+    const [data, campaigns, report, methods] = await Promise.all([
       api(`/api/dashboard?${q}`),
-      api(`/api/campaigns?account=${encodeURIComponent(state.account)}`),
-      api(`/api/report?account=${encodeURIComponent(state.account)}${state.week ? `&week=${state.week}` : ""}`),
+      api(`/api/campaigns?${acc}`),
+      api(`/api/report?${rq}`),
+      api(`/api/pacing-methods?account=${encodeURIComponent(state.account)}`),
     ]);
     state.data = data;
     state.currency = data.account.currency;
@@ -89,6 +94,7 @@ async function refresh() {
     renderChannelTable(data);
     renderCampaigns(campaigns);
     renderReport(report);
+    renderMethods(methods);
     $("status").textContent = "";
   } catch (e) {
     $("status").innerHTML = `<span class="error">${esc(e.message)}</span>`;
@@ -137,12 +143,17 @@ function renderBudget(d) {
   chart("chart-budget").on("click", (p) => { state.channel = names[p.dataIndex]; refresh(); });
   const over = rows.filter((r) => r.pace_pct > 110).map((r) => `${r.channel} (${r.pace_pct}%)`);
   const under = rows.filter((r) => r.pace_pct != null && r.pace_pct < 90).map((r) => `${r.channel} (${r.pace_pct}%)`);
-  $("explain-budget").textContent =
-    `Budget to date = each campaign's budget x days elapsed / days in the campaign. ` +
+  $("explain-budget").textContent = SPREAD_TEXT[state.method] +
     (over.length ? `Ahead of plan: ${over.join(", ")}. ` : "") +
     (under.length ? `Behind plan: ${under.join(", ")}. ` : "") +
     `Missing data days count as no spend, so check the campaign table flags. Click a bar to filter by channel.`;
 }
+
+const SPREAD_TEXT = {
+  straight_line: "Budget to date = each campaign's budget x days elapsed / days in the campaign (straight line). ",
+  weekday: "Budget to date = each campaign's budget x weight of the days elapsed / weight of all campaign days, " +
+    "where a weekday's weight is its share of the channel's spend in the 8 weeks before the campaign (x 7). ",
+};
 
 function renderWeeklyBudget(d) {
   const byWeek = {};
@@ -168,6 +179,8 @@ function renderWeeklyBudget(d) {
           symbol: byWeek[w].partial ? "emptyCircle" : "circle" })), symbolSize: 8, lineStyle: { width: 2 } },
     ],
   }, true);
+  $("explain-weekly-budget").textContent = `Weekly budget = the part of each campaign's budget expected in that week. ` +
+    SPREAD_TEXT[state.method] + "Hollow points are partial weeks (missing data days or a campaign covering part of the week). Click a week to filter.";
   chart("chart-weekly-budget").off("click");
   chart("chart-weekly-budget").on("click", (p) => { if (d.weeks.includes(weeks[p.dataIndex])) { state.week = weeks[p.dataIndex]; refresh(); } });
 }
@@ -283,9 +296,27 @@ function renderCampaigns(rows) {
     .map((r) => `<option value="${esc(r.utm_campaign)}">${esc(r.name)}</option>`).join("");
 }
 
+function renderMethods(m) {
+  const label = { straight_line: "Straight line", weekday: "Weekday-weighted" };
+  $("explain-methods").textContent =
+    `Back-test on this account's completed campaigns: each budget is set to what the campaign really spent, so a ` +
+    `perfect spread would never flag it. From day ${m.first_judged_day} on, a day counts as a false alarm when the pace ` +
+    `falls outside +-${m.band_pct}% of the expected spend to date. Error = gap between expected and actual share of the ` +
+    `total spent to date, in percentage points. Weekday-weighted is recommended only when it cuts false alarms by at ` +
+    `least ${m.min_gain_pp} points; smaller gains are noise, and the straight line is easier to explain.`;
+  const head = ["Channel", "Method", "Campaigns", "Days judged", "Mean error (pp)", "False-alarm days", "Recommended"];
+  $("method-table").innerHTML = `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
+    (m.rows.length ? m.rows.map((r) => {
+      const fb = r.fell_back_to_straight_line ? ` <span class="muted">(${r.fell_back_to_straight_line} fell back: thin history)</span>` : "";
+      return `<tr><td class="text">${esc(r.channel)}</td><td class="text">${label[r.method]}${fb}</td><td>${r.campaigns}</td>` +
+        `<td>${r.days_judged}</td><td>${r.mean_error_pp ?? ""}</td><td>${r.false_alarm_days} (${r.false_alarm_pct ?? ""}%)</td>` +
+        `<td class="text">${m.recommended[r.channel] === r.method ? "yes" : ""}</td></tr>`;
+    }).join("") : `<tr><td class="text" colspan="7">No completed campaigns yet, so there is nothing to back-test.</td></tr>`);
+}
+
 function renderReport(r) {
-  $("report-week").textContent = `${r.week} (${r.week_start} to ${r.week_end})`;
-  const q = `account=${encodeURIComponent(state.account)}&week=${r.week}`;
+  $("report-week").textContent = `${r.week} (${r.week_start} to ${r.week_end}), budget spread: ${r.pacing_method}`;
+  const q = `account=${encodeURIComponent(state.account)}&week=${r.week}&method=${state.method}`;
   $("dl-csv").href = `/api/report.csv?${q}`;
   $("dl-xlsx").href = `/api/report.xlsx?${q}`;
   $("report-lines").innerHTML = r.explanations.map((l) => `<li>${esc(l)}</li>`).join("");

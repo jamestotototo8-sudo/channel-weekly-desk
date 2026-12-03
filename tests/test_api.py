@@ -129,3 +129,28 @@ def test_dashboard_page_and_static_assets(client):
         assert client.get(asset).status_code == 200
     assert "illustrative" in page.text  # budgets are labelled as not real plans
     assert "CC BY 4.0" in page.text      # data attribution is on the page
+    assert "Budget spread" in page.text and "method-table" in page.text
+
+
+def test_pacing_method_changes_budget_to_date_but_not_spend(client):
+    base = {"account": ACC}
+    sl = client.get("/api/campaigns", params=base).json()
+    wd = client.get("/api/campaigns", params=dict(base, method="weekday")).json()
+    assert [c["spend"] for c in sl] == [c["spend"] for c in wd]
+    assert {c["method"] for c in wd} == {"weekday"}
+    # completed campaigns are fully elapsed: both methods expect the whole budget
+    for a, b in zip(sl, wd):
+        if a["status"] == "completed":
+            assert a["expected_to_date"] == b["expected_to_date"] == a["budget"]
+    assert client.get("/api/campaigns", params=dict(base, method="monthly")).status_code == 400
+    assert client.get("/api/dashboard", params=dict(base, method="x")).json()["error"].startswith("pacing method")
+    rep = client.get("/api/report.csv", params=dict(base, method="weekday")).text
+    assert "budget spread: weekday" in rep.splitlines()[0]
+
+
+def test_pacing_methods_backtest_endpoint(client):
+    body = client.get("/api/pacing-methods", params={"account": ACC}).json()
+    methods = {(r["channel"], r["method"]) for r in body["rows"]}
+    assert ("tiktok", "straight_line") in methods and ("tiktok", "weekday") in methods
+    assert set(body["recommended"]) == {r["channel"] for r in body["rows"]}
+    assert client.get("/api/pacing-methods", params={"account": "nope"}).status_code == 404

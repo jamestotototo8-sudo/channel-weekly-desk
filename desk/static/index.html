@@ -16,6 +16,9 @@
     <label>Account <select id="account"></select></label>
     <label>Channel <select id="channel"><option value="">All channels</option></select></label>
     <label>Week <select id="week"><option value="">All weeks</option></select></label>
+    <label>Budget spread <select id="method">
+      <option value="straight_line">Straight line (every day equal)</option>
+      <option value="weekday">Weekday-weighted (from 8 weeks of history)</option></select></label>
     <span id="status" class="muted"></span>
   </div>
 </header>
@@ -32,8 +35,7 @@
     <div class="card">
       <h2>Weekly spend vs weekly budget</h2>
       <div id="chart-weekly-budget" class="chart"></div>
-      <p class="explain">Weekly budget = each campaign's budget spread evenly over its days. Weeks marked with a
-        hollow point are partial (missing data days or a campaign covering part of the week). Click a week to filter.</p>
+      <p class="explain" id="explain-weekly-budget"></p>
     </div>
     <div class="card">
       <h2>Weekly CTR by channel</h2>
@@ -80,6 +82,12 @@
       </form>
     </details>
     <p class="message" id="campaign-msg"></p>
+  </section>
+
+  <section class="card">
+    <h2>Which budget spread fits this account</h2>
+    <p class="explain" id="explain-methods"></p>
+    <div class="table-wrap"><table id="method-table"></table></div>
   </section>
 
   <section class="grid2">
