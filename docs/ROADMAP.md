@@ -58,6 +58,26 @@ endpoints and the dashboard page; measurement program; CI.
   pace band. With two years of completed months it had been showing every channel near 100%.
 - Chart filters work from the keyboard (row buttons in the tables under the charts), with focus outlines.
 
+## Done in session 5 (2026-12-03)
+
+- Same-days-last-year spread lines up Black Friday: 53 weeks back instead of 52 when a campaign
+  contains Black Friday and 364 days would miss last year's (2024 against 2023). The committed
+  sample's 2023 vs 2022 already lines up, so no measured number changed.
+- Fourth spread method, *seasonal* (last year's shape in November-December, straight line
+  otherwise), back-tested next to the other three. It is the only method recommended on any channel
+  (Google paid search, brand-ac9965a4) and cuts the Apparel brand's like-for-like false alarms from
+  17.6% to 13.6% on the 2023 peak, but the rule was chosen after seeing those months.
+- Out-of-sample check of that rule: the committed sample now starts in October 2021 (116-134 weeks
+  per brand, 2,597 days), so the November-December 2022 peak is judged against 2021 and held out
+  from the choice. The 2023 gain did not repeat: last year's shape helped one brand of three in
+  2022 (brand-ac9965a4 68% -> 62%) and hurt the Apparel brand (29% -> 39%). The seasonal method
+  stays an option; the straight line stays the default. Every README figure was re-measured.
+- The page keeps its filters in the address bar, so a view can be bookmarked or linked.
+- Weekly charts labelled by month (every third month on a two-year view) instead of 104 rotated
+  ISO week names.
+- Screen-reader pass: named tables and charts, column and row header scope through one helper,
+  live regions for import, UTM and campaign messages, labelled row controls; tested in TestClient.
+
 ## Corrected
 
 - *Within-month profile from the same month last year*: first judged impossible on the 26-week
@@ -66,14 +86,17 @@ endpoints and the dashboard page; measurement program; CI.
 - Earlier README figures (26 weeks) were replaced by the 104-week measurements; the early
   false-alarm share in days 7-13 is 54-67%, not "about 70%".
 
+- The seasonal rule's first write-up (session 5) rested on the 2023 peak alone; the held-out 2022
+  peak did not confirm it, and README and HOW_IT_WORKS now say so. A planned item about thin
+  history in the first demo months was dropped: the large early pace gaps are real month-on-month
+  growth in the data, not missing look-back.
+
 ## Next sessions
 
 1. **Per-channel conversions path on real data**: find a public export with platform-reported
    conversions (and its licence) to exercise channel CPA/ROAS beyond the synthetic tests.
-2. **Seasonal spread only in season**: the back-test suggests last year's shape for November and
-   December and the straight line elsewhere. Try that as a rule, judged in the same back-test,
-   and align moving dates (Black Friday) instead of a fixed 364-day shift.
-3. **Accessibility, the rest**: dark mode validated against a dark surface; a screen-reader pass
-   on the campaign and import tables.
-4. **Weekly chart axis**: 104 weeks of labels are crowded; label every fourth week or by month.
-5. **Silence the Starlette TestClient deprecation** (httpx -> httpx2) once the pinned versions allow it.
+2. **Smoothed seasonal profile**: last year's shape copies one-off days; a profile averaged over
+   several brands' or years' peaks, judged on the same held-out 2022 peak, might keep the peak
+   shape without the noise. Other moving dates (Easter, Prime Day) are still not aligned.
+3. **Dark mode** validated against a dark surface (chart colours, budget grey, flag colours).
+4. **Silence the Starlette TestClient deprecation** (httpx -> httpx2) once the pinned versions allow it.
