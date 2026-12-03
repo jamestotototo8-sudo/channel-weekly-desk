@@ -69,6 +69,7 @@ def test_funnel_blended(loaded):
     assert [s["value"] for s in f["stages"]] == [18000, 300, 390, 12]
     assert f["stages"][1]["rate_from_previous"] == pytest.approx(300 / 18000)
     assert f["stages"][3]["rate_from_previous"] == pytest.approx(12 / 390)
+    assert f["stages"][2]["rate_from_previous"] is None  # 390 visits are not a subset of 300 paid clicks
     assert f["withheld"] is None
 
 

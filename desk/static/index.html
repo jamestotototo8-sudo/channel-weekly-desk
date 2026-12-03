@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>channel-weekly-desk</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/echarts/echarts.min.js"></script>
+</head>
+<body class="viz-root">
+<header>
+  <h1>channel-weekly-desk</h1>
+  <p class="sub">Weekly campaign tracker on real, anonymised brand data (Conjura MMM dataset, figshare, CC BY 4.0).
+     Plan budgets in the demo are <strong>illustrative</strong>, built from earlier weeks' spend.</p>
+  <div class="filters">
+    <label>Account <select id="account"></select></label>
+    <label>Channel <select id="channel"><option value="">All channels</option></select></label>
+    <label>Week <select id="week"><option value="">All weeks</option></select></label>
+    <span id="status" class="muted"></span>
+  </div>
+</header>
+
+<main>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Spend vs budget by channel, campaign dates to date</h2>
+      <div id="chart-budget" class="chart"></div>
+      <p class="explain" id="explain-budget"></p>
+    </div>
+    <div class="card">
+      <h2>Weekly spend vs weekly budget</h2>
+      <div id="chart-weekly-budget" class="chart"></div>
+      <p class="explain">Weekly budget = each campaign's budget spread evenly over its days. Weeks marked with a
+        hollow point are partial (missing data days or a campaign covering part of the week). Click a week to filter.</p>
+    </div>
+    <div class="card">
+      <h2>Weekly CTR by channel</h2>
+      <div id="chart-ctr" class="chart"></div>
+      <p class="explain">CTR = clicks / impressions for the week (a ratio of sums, not an average of daily CTRs).</p>
+    </div>
+    <div class="card">
+      <h2>Weekly CPM by channel</h2>
+      <div id="chart-cpm" class="chart"></div>
+      <p class="explain">CPM = spend / impressions x 1000: what 1,000 ad views cost that week.</p>
+    </div>
+    <div class="card">
+      <h2>Funnel</h2>
+      <div id="chart-funnel" class="chart"></div>
+      <p class="explain" id="explain-funnel"></p>
+    </div>
+    <div class="card">
+      <h2>Blended ROAS by week (all paid spend vs all revenue)</h2>
+      <div id="chart-roas" class="chart"></div>
+      <p class="explain">Blended ROAS = business revenue / all paid spend. It includes sales no ad caused, so it
+        cannot be split by channel. Weeks with a channel's data missing look better than they are.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Channels <span class="muted" id="channel-period"></span></h2>
+    <div class="table-wrap"><table id="channel-table"></table></div>
+    <p class="explain">"Not computable" means the data cannot support the metric; the reason is shown instead of a 0.</p>
+  </section>
+
+  <section class="card">
+    <h2>Campaign plan and pacing</h2>
+    <div class="table-wrap"><table id="campaign-table"></table></div>
+    <details>
+      <summary>Add a campaign</summary>
+      <form id="campaign-form" class="form-grid">
+        <label>Name <input name="name" required></label>
+        <label>Channel <select name="channel" id="campaign-channel"></select></label>
+        <label>Budget <input name="budget" type="number" step="0.01" min="0" required></label>
+        <label>Start <input name="start_date" type="date" required></label>
+        <label>End <input name="end_date" type="date" required></label>
+        <label>Owner <input name="owner" required></label>
+        <button type="submit">Add</button>
+      </form>
+    </details>
+    <p class="message" id="campaign-msg"></p>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Import an export (CSV or .xlsx)</h2>
+      <form id="import-form" class="form-grid">
+        <label>File <input type="file" name="file" required></label>
+        <label>Kind <select name="kind"><option value="channel">Spend by channel</option>
+          <option value="outcomes">Business outcomes</option></select></label>
+        <label>Channel if not in file <select name="channel" id="import-channel"><option value="">(in file)</option></select></label>
+        <label>Currency if not in file <input name="currency" placeholder="e.g. USD"></label>
+        <label>Date format <select name="date_format" id="import-date-format"></select></label>
+        <label>Column mapping (JSON, optional) <input name="mapping" placeholder='{"spend": "Cost"}'></label>
+        <button type="submit">Import</button>
+      </form>
+      <p class="muted">Try <code>data/sample/messy_meta_export.csv</code>: real rows for the Meta week the demo holds back, with errors added.</p>
+      <div id="import-result"></div>
+    </div>
+    <div class="card">
+      <h2>UTM link builder</h2>
+      <form id="utm-form" class="form-grid">
+        <label>Landing page <input name="base_url" value="https://shop.example.com/collection?sort=new#top" required></label>
+        <label>Planned campaign <select name="utm_campaign" id="utm-campaign"></select></label>
+        <label>Content (optional) <input name="content" placeholder="ad_variant_a"></label>
+        <button type="submit">Build link</button>
+      </form>
+      <div id="utm-result"></div>
+      <form id="utm-check" class="form-grid">
+        <label>Check an existing link <input name="url" placeholder="https://...?utm_source=..."></label>
+        <button type="submit">Check</button>
+      </form>
+      <div id="utm-check-result"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Weekly report</h2>
+    <p>Report for <strong id="report-week"></strong>.
+      <a id="dl-csv" href="#">Download CSV</a> · <a id="dl-xlsx" href="#">Download .xlsx</a></p>
+    <ul id="report-lines" class="report-lines"></ul>
+  </section>
+</main>
+<footer class="muted">Data: Anderson, A. (2024) Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce
+  Brands, figshare, doi:10.6084/m9.figshare.25314841.v3, CC BY 4.0. Charts: Apache ECharts (vendored, Apache-2.0).</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

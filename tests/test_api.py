@@ -119,3 +119,13 @@ def test_report_json_csv_xlsx_agree(client):
 def test_ratio_gap_endpoint(client):
     rows = client.get("/api/ratio-gap", params={"account": ACC}).json()
     assert {r["metric"] for r in rows} >= {"ctr", "cpc", "cpm", "blended_cpa", "blended_roas"}
+
+
+def test_dashboard_page_and_static_assets(client):
+    page = client.get("/")
+    assert page.status_code == 200 and "text/html" in page.headers["content-type"]
+    for asset in ("/static/app.js", "/static/style.css", "/static/vendor/echarts/echarts.min.js"):
+        assert asset in page.text
+        assert client.get(asset).status_code == 200
+    assert "illustrative" in page.text  # budgets are labelled as not real plans
+    assert "CC BY 4.0" in page.text      # data attribution is on the page

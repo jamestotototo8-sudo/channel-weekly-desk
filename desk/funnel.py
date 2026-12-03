@@ -39,4 +39,8 @@ def funnel(conn: sqlite3.Connection, account: str, week: str | None = None,
     for prev, cur in zip(stages, stages[1:]):
         cur["rate_from_previous"] = cur["value"] / prev["value"] if prev["value"] else None
     stages[0]["rate_from_previous"] = None
+    for s in stages:
+        if s["stage"].startswith("All visits"):
+            # visits include non-paid traffic, so they are not a share of paid clicks
+            s["rate_from_previous"] = None
     return {"account": account, "week": week, "channel": channel, "stages": stages, "withheld": withheld}

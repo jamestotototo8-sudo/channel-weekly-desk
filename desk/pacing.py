@@ -50,7 +50,7 @@ def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = N
     expected = round(c["budget"] * elapsed / total_days, 2)
     out = {
         "campaign_id": c["id"], "name": c["name"], "channel": c["channel"], "status": c["status"],
-        "owner": c["owner"], "start_date": c["start_date"], "end_date": c["end_date"],
+        "owner": c["owner"], "utm_campaign": c["utm_campaign"], "start_date": c["start_date"], "end_date": c["end_date"],
         "budget": c["budget"], "spend": spend, "as_of": as_of.isoformat(),
         "days_total": total_days, "days_elapsed": elapsed, "days_with_data": data_days,
         "spend_pct_of_budget": round(spend / c["budget"] * 100, 1),
