@@ -172,7 +172,7 @@ def test_flag_rates_by_hand(conn):
             r["overspend_caught_pct"], r["underspend_caught_pct"]) for r in backtest.flag_rates(conn, "acme")]
     per_method = [("fixed", "7-13", 7, 71.4, 28.6, 100.0), ("fixed", "14-20", 1, 0.0, 100.0, 100.0),
                   ("tapered", "7-13", 7, 57.1, 28.6, 100.0), ("tapered", "14-20", 1, 0.0, 100.0, 100.0)]
-    assert got == [(m, *row) for m in ("last_year", "straight_line", "weekday") for row in per_method]
+    assert got == [(m, *row) for m in spread.METHODS for row in per_method]
 
 
 def test_pace_band_by_hand():

@@ -87,7 +87,7 @@ def compare_methods(conn: sqlite3.Connection, account: str) -> list[dict]:
             a["campaigns"] += 1
             a["fallbacks"] += scored[1]
     out = []
-    for (channel, method), a in sorted(acc.items()):
+    for (channel, method), a in sorted(acc.items(), key=lambda item: (item[0][0], spread.METHODS.index(item[0][1]))):
         n = len(a["days"])
         alarms = sum(flag(d, "fixed") not in (None, "on pace") for d in a["days"])
         out.append({
@@ -121,7 +121,10 @@ def flag_rates(conn: sqlite3.Connection, account: str) -> list[dict]:
                     a["over"] += flag(d, rule, 1 + MISS) == "ahead of plan"
                     a["under"] += flag(d, rule, 1 - MISS) == "behind plan"
     out = []
-    for (method, rule, k), a in sorted(acc.items()):
+    def in_page_order(item):
+        method, rule, k = item[0]
+        return spread.METHODS.index(method), BAND_RULES.index(rule), k
+    for (method, rule, k), a in sorted(acc.items(), key=in_page_order):
         first = FIRST_JUDGED_DAY + 7 * k
         out.append({"method": method, "band_rule": rule, "days": f"{first}-{first + 6}" if k < 3 else f"{first} on",
                     "days_judged": a["n"], "false_alarm_days": a["false"],
