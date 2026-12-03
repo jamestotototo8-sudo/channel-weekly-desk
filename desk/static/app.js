@@ -51,6 +51,28 @@ const AXIS = {
   splitLine: { lineStyle: { color: "#ecece8" } },
 };
 
+// Weekly x axis: two years of ISO week names do not fit, so a week is labelled only when it is the
+// first week starting in a new month (every third month past a year of weeks), as "Mar" or "Jan 2023".
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function isoWeekMonday(week) {
+  const [year, w] = week.split("-W").map(Number);
+  const jan4 = new Date(Date.UTC(year, 0, 4));  // 4 January is always in week 1
+  return new Date(jan4.getTime() + ((w - 1) * 7 - ((jan4.getUTCDay() + 6) % 7)) * 86400000);
+}
+
+function weekAxis(weeks) {
+  const step = weeks.length > 53 ? 3 : 1;
+  const label = weeks.map((w, i) => {
+    const m = isoWeekMonday(w), prev = i ? isoWeekMonday(weeks[i - 1]) : null;
+    if ((prev && prev.getUTCMonth() === m.getUTCMonth()) || m.getUTCMonth() % step) return "";
+    return m.getUTCMonth() === 0 || !prev ? `${MONTHS[m.getUTCMonth()]} ${m.getUTCFullYear()}` : MONTHS[m.getUTCMonth()];
+  });
+  return { type: "category", data: weeks, ...AXIS,
+    axisTick: { alignWithLabel: true, interval: (i) => label[i] !== "" },
+    axisLabel: { color: TEXT2, interval: (i) => label[i] !== "", formatter: (_, i) => label[i] } };
+}
+
 // ------------------------------------------------------------------ setup
 async function init() {
   state.defs = await api("/api/definitions");
@@ -205,8 +227,8 @@ function renderWeeklyBudget(d) {
     tooltip: { trigger: "axis", formatter: (p) => { const w = byWeek[weeks[p[0].dataIndex]];
       return `<b>${weeks[p[0].dataIndex]}</b><br>Budget ${money(w.budget)}<br>Spend ${money(w.spend)}` +
         (w.notes.length ? `<br><i>${w.notes.slice(0, 4).map(esc).join("<br>")}</i>` : ""); } },
-    grid: { left: 70, right: 20, top: 30, bottom: 40 },
-    xAxis: { type: "category", data: weeks, ...AXIS, axisLabel: { color: TEXT2, rotate: 40 } },
+    grid: { left: 70, right: 20, top: 30, bottom: 30 },
+    xAxis: weekAxis(weeks),
     yAxis: { type: "value", ...AXIS, axisLabel: { color: TEXT2, formatter: (v) => num(v) } },
     series: [
       { name: "Weekly budget (illustrative)", type: "bar", data: weeks.map((w) => +byWeek[w].budget.toFixed(2)), itemStyle: { borderRadius: [4, 4, 0, 0] } },
@@ -249,8 +271,8 @@ function renderLines(id, d, metric, fmtTip, fmtAxis) {
     animation: false,
     legend: { type: "scroll", top: 0, textStyle: { color: TEXT2 } },
     tooltip: { trigger: "axis", valueFormatter: (v) => (v == null ? "not computable" : fmtTip(v)) },
-    grid: { left: 60, right: 20, top: 30, bottom: 40 },
-    xAxis: { type: "category", data: weeks, ...AXIS, axisLabel: { color: TEXT2, rotate: 40 } },
+    grid: { left: 60, right: 20, top: 30, bottom: 30 },
+    xAxis: weekAxis(weeks),
     yAxis: { type: "value", ...AXIS, axisLabel: { color: TEXT2, formatter: fmtAxis } },
     series,
   }, true);
@@ -291,8 +313,8 @@ function renderRoas(d) {
     tooltip: { trigger: "axis", formatter: (p) => { const r = rows[p[0].dataIndex];
       return `<b>${r.week}</b><br>Blended ROAS ${r.blended_roas == null ? "not computable" : r.blended_roas.toFixed(2)}` +
         `<br>Revenue ${money(r.revenue)}<br>Paid spend ${money(r.spend)}<br>Blended CPA ${r.blended_cpa == null ? "n/a" : money(r.blended_cpa)}`; } },
-    grid: { left: 50, right: 20, top: 20, bottom: 40 },
-    xAxis: { type: "category", data: rows.map((r) => r.week), ...AXIS, axisLabel: { color: TEXT2, rotate: 40 } },
+    grid: { left: 50, right: 20, top: 20, bottom: 30 },
+    xAxis: weekAxis(rows.map((r) => r.week)),
     yAxis: { type: "value", ...AXIS },
     series: [{ name: "Blended ROAS", type: "line", data: rows.map((r) => r.blended_roas), symbolSize: 6,
       lineStyle: { width: 2 }, itemStyle: { color: "#6a4ce2" } }],
