@@ -1,0 +1,167 @@
+# How it works
+
+This is written so that it can be explained without reading the code. Every worked example
+below is also a test in `tests/`, so the numbers are checked on every run.
+
+## 1. The data and why it decides what can be shown
+
+The public dataset (see DATA.md) gives, for each brand and day:
+
+- per paid channel (Google search, shopping, Performance Max, display, video; Meta Facebook,
+  Instagram, other; TikTok): **spend, impressions, clicks**;
+- for the whole brand: **purchases, new-customer purchases, revenue, non-paid visits**.
+
+Ad platforms report impressions and clicks themselves, so those can be split by channel.
+Purchases come from the shop, and the dataset does not say which ad (if any) led to each one.
+So the tool can say "Facebook cost 0.75 USD per click" but not "Facebook cost X per purchase".
+
+## 2. Metric definitions
+
+All ratios are **sum of the top / sum of the bottom** over the period (a week, or all weeks).
+
+| Metric | Formula | Needs | Withheld when |
+|---|---|---|---|
+| CTR (click-through rate) | clicks / impressions | impressions | no impressions |
+| CPC (cost per click) | spend / clicks | clicks | no clicks |
+| CPM (cost per 1,000 impressions) | spend / impressions x 1000 | impressions | no impressions |
+| Conversion rate | channel conversions / clicks | conversions recorded per channel | conversions only business-wide |
+| CPA (cost per acquisition) | spend / channel conversions | conversions recorded per channel | business-wide only, or 0 conversions |
+| ROAS (return on ad spend) | channel conversion value / spend | conversion value per channel | business-wide only, or no spend |
+| Blended conversion rate | all purchases / (paid clicks + non-paid visits) | business outcomes | no outcome rows |
+| Blended CPA | all paid spend / all purchases | business outcomes | no outcome rows, 0 purchases |
+| Blended new-customer CAC | all paid spend / new-customer purchases | business outcomes | no outcome rows, 0 new customers |
+| Blended ROAS | all revenue / all paid spend | business outcomes | no outcome rows, no spend |
+
+"Withheld" means the cell shows **not computable** and the reason. It never shows 0, because
+0 would be read as "the channel produced nothing", which is a different claim.
+
+Revenue in this dataset = merchandise value before discount minus the discount.
+
+### Worked example: why the ratio of sums
+
+One channel, two days (test: `tests/test_metrics.py`):
+
+| day | spend | impressions | clicks | that day's CTR |
+|---|---|---|---|---|
+| 1 | 100.00 | 10,000 | 200 | 2.0% |
+| 2 | 50.00 | 2,000 | 10 | 0.5% |
+| total | 150.00 | 12,000 | 210 | |
+
+- Correct CTR = 210 / 12,000 = **1.75%**.
+- Average of daily CTRs = (2.0% + 0.5%) / 2 = 1.25%. Day 2 had a sixth of the impressions but
+  got half the say.
+- CPC = 150 / 210 = 0.714; CPM = 150 / 12,000 x 1000 = **12.50**.
+
+On the real sample the shortcut was off by up to +116% for CPM on one Google video channel and
+by 21.67% for blended CPA on the GBP brand (`bench/results.md`).
+
+### Worked example: blended figures
+
+Paid spend 150, paid clicks 210; the shop recorded 12 purchases (5 from new customers), revenue
+900, and 90 visits from non-paid sources:
+
+- blended conversion rate = 12 / (210 + 90) = **4%**
+- blended CPA = 150 / 12 = **12.50**
+- blended new-customer CAC = 150 / 5 = **30.00**
+- blended ROAS = 900 / 150 = **6.0**
+
+Blended figures include purchases that would have happened without any ads, so they flatter
+paid media. They are still the honest number when purchases are not attributed. On the real
+sample, brand-ac9965a4 over all 26 weeks: 2,850,824.54 USD paid spend (with the held-back Meta
+week missing) / 79,737 purchases = 35.75 USD blended CPA, as the dashboard tile shows.
+
+## 3. Pacing: spend against budget
+
+A campaign has a budget, a start and an end date. The tool assumes the budget is spent evenly.
+
+- **budget to date** = budget x days elapsed / days in the campaign
+- **pace** = spend to date / budget to date
+- flag: over 110% "ahead of plan", under 90% "behind plan", otherwise "on pace";
+  "over budget" once spend passes the whole budget; "data missing for k of n days" when some
+  elapsed days have no rows.
+
+Example (`tests/test_pacing.py`): TikTok campaign 1-31 March, budget 3,100 (100 a day). Spend
+120 a day for 10 days. Budget to date = 3,100 x 10 / 31 = 1,000; spend 1,200; pace 120%, ahead
+of plan; 38.7% of the budget used.
+
+**Weekly budget**: each campaign gives each ISO week budget x (campaign days in that week /
+campaign days). 1 March 2024 is a Friday, so week 2024-W09 gets 3 days = 300 and is marked
+partial; each full week gets 700; 300 + 4 x 700 = 3,100.
+
+**ISO weeks** run Monday to Sunday and are named by the year that owns their Thursday. So
+31 Dec 2023 (Sunday) is 2023-W52, 1 Jan 2024 is 2024-W01, and 30 Dec 2024 is already 2025-W01.
+
+## 4. Importing a file
+
+1. **Read**: CSV (comma, semicolon or tab) or the first sheet of an .xlsx. Lines starting with
+   `#` above the header are skipped.
+2. **Map columns**: header names are matched to known spellings ("Amount spent (USD)" -> spend,
+   "Link clicks" -> clicks, "Reporting starts" -> date). The user can override with a mapping
+   such as `{"spend": "Kosten"}`. A currency in the spend header, like "(USD)", is used when there
+   is no currency column.
+3. **Check every row**. A row is rejected, with its line number and reason, for: a missing or
+   unreadable date; an unknown channel; missing, negative or non-numeric numbers; more clicks
+   than impressions; a currency different from the account's; an unknown account.
+4. **Duplicates**: the key is account + date + channel. Same key and same values as a row
+   already loaded (or earlier in the file) -> counted as a duplicate and skipped. Same key with
+   **different** values -> rejected, and the message names the import that loaded the original,
+   so the analyst deletes that import first if the platform restated the numbers.
+5. **Reconcile**: money in the file = loaded + rejected + duplicate. If that does not hold, the
+   import is wrong. The rejected rows can be downloaded as a CSV with their reasons.
+
+Example (`tests/test_importer.py`): a file with spends 100, 10, 20, -5, 7.25, 3, "abc" and 4 loads
+one row (100) and rejects the rest; readable money 139.25 = 100 loaded + 39.25 rejected, and
+1 cell ("abc") could not be read.
+
+## 5. The campaign plan
+
+- Fields: channel, budget, start and end dates, owner, status, UTM campaign value.
+- **One live campaign per account and channel at a time.** The spend data is per channel, not
+  per campaign, so two overlapping campaigns on Facebook would both claim the same spend.
+- **Status changes**: draft -> planned -> active -> paused <-> active -> completed;
+  draft, planned or paused -> cancelled. Completed and cancelled are final.
+- **Demo plan**: one campaign per channel per calendar month. Budget = average daily spend in
+  the 28 days before the month x days in the month, rounded to 100 (10 below 1,000). Labelled
+  "illustrative" because no real plan was published with the data.
+
+## 6. UTM links
+
+UTM parameters tell web analytics where a visit came from. The builder:
+
+- fills `utm_source` and `utm_medium` from the campaign's channel (Facebook -> facebook /
+  paid_social, Google search -> google / cpc, ...);
+- requires `utm_campaign` to be one of the account's planned campaigns;
+- enforces naming rules: lowercase, no spaces, only a-z 0-9 `_ - .`, and a medium from a fixed list
+  ("Spring" and "spring" would otherwise appear as two campaigns in reports);
+- keeps the page's own query parameters and the `#fragment` (placed last, where browsers expect it),
+  and replaces any old `utm_` values with a warning.
+
+The checker reads an existing link and lists problems, such as capital letters in parameter
+names, a parameter used twice, or UTM values placed after the `#`, where analytics tools do not read them.
+
+## 7. The weekly report
+
+For one ISO week and the week before, per channel: spend, change, weekly budget, % of budget,
+impressions, clicks, CTR and its change, CPC, CPM, and conversion rate, CPA and ROAS (or "not
+computable: reason"). Then the blended figures, and one sentence per finding, for example:
+
+- "Total paid spend was 840.00 USD, up 20.0% from 700.00 USD the week before."
+- "tiktok spent 120% of its weekly budget (840.00 USD against 700.00 USD)."
+- If a channel has missing days, the report says so and does not compare it with budget,
+  because missing data would look like under-spend, and it warns that the blended figures look
+  better than they are.
+
+The CSV and .xlsx contain the same numbers as the page. Text that starts with `=`, `+`, `-` or
+`@` gets a leading `'` so a spreadsheet does not run it as a formula (a campaign named
+`=HYPERLINK(...)` stays plain text).
+
+## 8. Questions you may be asked
+
+- *Why not show channel ROAS?* The source only records purchases for the whole brand. Splitting
+  them by spend share would be a guess dressed up as a number; the tool shows blended ROAS and says why.
+- *Why ratio of sums?* It weights each day by its volume. Averaging daily ratios lets a day with
+  50 impressions count as much as a day with 1 million.
+- *What stops double counting?* The key (account, date, channel) is unique in the database, and
+  the importer compares values before loading.
+- *What would change with real attribution?* If an export has per-channel `conversions` and
+  `conversion_value` columns, the same code shows channel conversion rate, CPA and ROAS.
