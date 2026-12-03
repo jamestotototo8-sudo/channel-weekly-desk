@@ -34,38 +34,38 @@
   <section class="grid2">
     <div class="card">
       <h2>Spend vs budget by channel, live campaigns to date</h2>
-      <div id="chart-budget" class="chart" role="img" aria-label="Chart; the numbers are in the table below it"></div>
-      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-budget-table"></table></div></details>
+      <div id="chart-budget" class="chart" role="img" aria-label="Chart: Spend vs budget by channel, live campaigns to date. The numbers are in the table below it."></div>
+      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-budget-table" aria-label="Numbers behind the chart: Spend vs budget by channel, live campaigns to date"></table></div></details>
       <p class="explain" id="explain-budget"></p>
     </div>
     <div class="card">
       <h2>Weekly spend vs weekly budget</h2>
-      <div id="chart-weekly-budget" class="chart" role="img" aria-label="Chart; the numbers are in the table below it"></div>
-      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-weekly-budget-table"></table></div></details>
+      <div id="chart-weekly-budget" class="chart" role="img" aria-label="Chart: Weekly spend vs weekly budget. The numbers are in the table below it."></div>
+      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-weekly-budget-table" aria-label="Numbers behind the chart: Weekly spend vs weekly budget"></table></div></details>
       <p class="explain" id="explain-weekly-budget"></p>
     </div>
     <div class="card">
       <h2>Weekly CTR by channel</h2>
-      <div id="chart-ctr" class="chart" role="img" aria-label="Chart; the numbers are in the table below it"></div>
-      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-ctr-table"></table></div></details>
+      <div id="chart-ctr" class="chart" role="img" aria-label="Chart: Weekly CTR by channel. The numbers are in the table below it."></div>
+      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-ctr-table" aria-label="Numbers behind the chart: Weekly CTR by channel"></table></div></details>
       <p class="explain">CTR = clicks / impressions for the week (a ratio of sums, not an average of daily CTRs).</p>
     </div>
     <div class="card">
       <h2>Weekly CPM by channel</h2>
-      <div id="chart-cpm" class="chart" role="img" aria-label="Chart; the numbers are in the table below it"></div>
-      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-cpm-table"></table></div></details>
+      <div id="chart-cpm" class="chart" role="img" aria-label="Chart: Weekly CPM by channel. The numbers are in the table below it."></div>
+      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-cpm-table" aria-label="Numbers behind the chart: Weekly CPM by channel"></table></div></details>
       <p class="explain">CPM = spend / impressions x 1000: what 1,000 ad views cost that week.</p>
     </div>
     <div class="card">
       <h2>Funnel</h2>
-      <div id="chart-funnel" class="chart" role="img" aria-label="Chart; the numbers are in the table below it"></div>
-      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-funnel-table"></table></div></details>
+      <div id="chart-funnel" class="chart" role="img" aria-label="Chart: Funnel. The numbers are in the table below it."></div>
+      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-funnel-table" aria-label="Numbers behind the chart: Funnel"></table></div></details>
       <p class="explain" id="explain-funnel"></p>
     </div>
     <div class="card">
       <h2>Blended ROAS by week (all paid spend vs all revenue)</h2>
-      <div id="chart-roas" class="chart" role="img" aria-label="Chart; the numbers are in the table below it"></div>
-      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-roas-table"></table></div></details>
+      <div id="chart-roas" class="chart" role="img" aria-label="Chart: Blended ROAS by week (all paid spend vs all revenue). The numbers are in the table below it."></div>
+      <details class="numbers"><summary>Numbers behind the chart</summary><div class="table-wrap"><table id="chart-roas-table" aria-label="Numbers behind the chart: Blended ROAS by week (all paid spend vs all revenue)"></table></div></details>
       <p class="explain">Blended ROAS = business revenue / all paid spend. It includes sales no ad caused, so it
         cannot be split by channel. Weeks with a channel's data missing look better than they are.</p>
     </div>
@@ -73,13 +73,13 @@
 
   <section class="card">
     <h2>Channels <span class="muted" id="channel-period"></span></h2>
-    <div class="table-wrap"><table id="channel-table"></table></div>
+    <div class="table-wrap"><table id="channel-table" aria-label="Channels"></table></div>
     <p class="explain">"Not computable" means the data cannot support the metric; the reason is shown instead of a 0.</p>
   </section>
 
   <section class="card">
     <h2>Campaign plan and pacing</h2>
-    <div class="table-wrap"><table id="campaign-table"></table></div>
+    <div class="table-wrap"><table id="campaign-table" aria-label="Campaign plan and pacing"></table></div>
     <details>
       <summary>Add a campaign</summary>
       <form id="campaign-form" class="form-grid">
@@ -108,17 +108,17 @@
         <button type="submit">Save changes</button>
       </form>
       <p class="muted" id="edit-rule"></p>
-      <div class="table-wrap"><table id="change-log"></table></div>
+      <div class="table-wrap"><table id="change-log" aria-label="Change log of the selected campaign"></table></div>
     </details>
-    <p class="message" id="campaign-msg"></p>
+    <p class="message" id="campaign-msg" aria-live="polite"></p>
   </section>
 
   <section class="card">
     <h2>Which budget spread fits this account</h2>
     <p class="explain" id="explain-methods"></p>
-    <div class="table-wrap"><table id="method-table"></table></div>
+    <div class="table-wrap"><table id="method-table" aria-label="Budget spread back-test by channel"></table></div>
     <p class="explain" id="explain-flag-rates"></p>
-    <div class="table-wrap"><table id="flag-rates-table"></table></div>
+    <div class="table-wrap"><table id="flag-rates-table" aria-label="False alarms and caught misses by days into the campaign"></table></div>
   </section>
 
   <section class="grid2">
@@ -136,9 +136,9 @@
         <button type="submit">Import</button>
       </form>
       <p class="muted">Try <code>data/sample/messy_meta_export.csv</code>: real rows for the Meta week the demo holds back, with errors added.</p>
-      <div id="import-result"></div>
+      <div id="import-result" aria-live="polite"></div>
       <h3>Import history</h3>
-      <div class="table-wrap"><table id="import-history"></table></div>
+      <div class="table-wrap"><table id="import-history" aria-label="Import history"></table></div>
       <p class="muted">Undo removes every row that import loaded. Use it when a platform restates a day: undo the old
         import, then load the new file.</p>
     </div>
@@ -150,12 +150,12 @@
         <label>Content (optional) <input name="content" placeholder="ad_variant_a"></label>
         <button type="submit">Build link</button>
       </form>
-      <div id="utm-result"></div>
+      <div id="utm-result" aria-live="polite"></div>
       <form id="utm-check" class="form-grid">
         <label>Check an existing link <input name="url" placeholder="https://...?utm_source=..."></label>
         <button type="submit">Check</button>
       </form>
-      <div id="utm-check-result"></div>
+      <div id="utm-check-result" aria-live="polite"></div>
     </div>
   </section>
 

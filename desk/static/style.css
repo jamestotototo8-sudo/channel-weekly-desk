@@ -32,6 +32,7 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th:first-child, td:first-child, td.text, th.text { text-align: left; }
 th { color: var(--text-secondary); font-weight: 600; }
+th[scope="row"] { color: var(--text-primary); font-weight: normal; }
 td.withheld { color: var(--text-secondary); font-style: italic; white-space: normal; min-width: 160px; text-align: left; }
 .flag-bad { color: var(--bad); }
 .flag-good { color: var(--good); }

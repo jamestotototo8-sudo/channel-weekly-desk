@@ -37,11 +37,16 @@ window.addEventListener("resize", () => Object.values(charts).forEach((c) => c.r
 // The table under a chart: one row per category, one column per series, same numbers as the chart.
 // The table under a chart. With `pick`, each row label is a button doing what clicking the chart does,
 // so the filter works from the keyboard too.
+// Header row; scope="col" lets a screen reader announce the column name with each cell.
+function headRow(heads, cls = "text") {
+  return `<tr>${heads.map((h) => `<th scope="col" class="${cls}">${esc(h)}</th>`).join("")}</tr>`;
+}
+
 function chartTable(id, firstHead, labels, cols, pick) {
   const label = (l) => (pick ? `<button type="button" class="link pick" title="Filter to ${esc(l)}">${esc(l)}</button>` : esc(l));
   const table = $(`${id}-table`);
-  table.innerHTML = `<tr><th class="text">${esc(firstHead)}</th>${cols.map((c) => `<th>${esc(c.head)}</th>`).join("")}</tr>` +
-    labels.map((l, i) => `<tr><td class="text">${label(l)}</td>${cols.map((c) => `<td>${esc(c.values[i] ?? c.missing ?? "")}</td>`).join("")}</tr>`).join("");
+  table.innerHTML = headRow([firstHead, ...cols.map((c) => c.head)], "") +
+    labels.map((l, i) => `<tr><th scope="row" class="text">${label(l)}</th>${cols.map((c) => `<td>${esc(c.values[i] ?? c.missing ?? "")}</td>`).join("")}</tr>`).join("");
   if (pick) table.querySelectorAll("button.pick").forEach((b, i) => (b.onclick = () => pick(labels[i])));
 }
 
@@ -337,7 +342,7 @@ function renderChannelTable(d) {
   const rows = d.channel_table.filter((r) => !state.channel || r.channel === state.channel);
   const head = ["Channel", "Spend", "Impressions", "Clicks", "CTR", "CPC", "CPM", "Conv. rate", "CPA", "ROAS"];
   let cpaShown = false;
-  $("channel-table").innerHTML = `<tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>` + rows.map((r) => {
+  $("channel-table").innerHTML = headRow(head, "") + rows.map((r) => {
     // Repeat the long reason only once; later rows say "not computable" with the reason on hover.
     const reasonCell = (m) => {
       if (r[m] != null) return `<td>${m === "roas" ? r[m].toFixed(2) : m === "conversion_rate" ? pct(r[m]) : money(r[m])}</td>`;
@@ -354,15 +359,15 @@ function renderChannelTable(d) {
 }
 
 function renderCampaigns(rows) {
-  const head = ["Campaign", "Channel", "Owner", "Status", "Dates", "Budget", "Spend", "Budget to date", "Pace", "Flag", ""];
-  $("campaign-table").innerHTML = `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` + rows
+  const head = ["Campaign", "Channel", "Owner", "Status", "Dates", "Budget", "Spend", "Budget to date", "Pace", "Flag", "Change status"];
+  $("campaign-table").innerHTML = headRow(head) + rows
     .filter((r) => !state.channel || r.channel === state.channel)
     .map((r) => {
       const next = state.defs.transitions[r.status];
-      const select = next.length ? `<select data-id="${r.campaign_id}" class="status-change"><option value="">move to...</option>` +
+      const select = next.length ? `<select data-id="${r.campaign_id}" class="status-change" aria-label="Change status of ${esc(r.name)}"><option value="">move to...</option>` +
         next.map((s) => `<option>${s}</option>`).join("") + "</select>" : "";
       const cls = /over|ahead|behind|missing/.test(r.flag || "") ? "flag-bad" : "flag-good";
-      const edit = state.defs.editable[r.status].length ? ` <button type="button" class="link edit" data-id="${r.campaign_id}">edit</button>` : "";
+      const edit = state.defs.editable[r.status].length ? ` <button type="button" class="link edit" data-id="${r.campaign_id}" aria-label="Edit ${esc(r.name)}">edit</button>` : "";
       return `<tr><td class="text" title="${esc(r.note)}">${esc(r.name)}${edit}${r.note.includes("illustrative") ? " <span class=muted>(illustrative)</span>" : ""}</td>` +
         `<td class="text">${esc(r.channel)}</td><td class="text">${esc(r.owner)}</td><td class="text">${esc(r.status)}</td>` +
         `<td class="text">${r.start_date} to ${r.end_date}</td><td>${money(r.budget)}</td><td>${money(r.spend)}</td>` +
@@ -401,7 +406,7 @@ function renderMethods(m) {
     `false alarms by at least ${m.min_gain_pp} points; smaller gains are noise, and the straight line is easier to ` +
     `explain. A campaign without the history a method needs is spread by the straight line under that method too.`;
   const head = ["Channel", "Method", "Campaigns", "Days judged", "Mean error (pp)", "False-alarm days", "Recommended"];
-  $("method-table").innerHTML = `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
+  $("method-table").innerHTML = headRow(head) +
     (m.rows.length ? m.rows.map((r) => {
       const fb = r.fell_back_to_straight_line ? ` <span class="muted">(${r.fell_back_to_straight_line} fell back: no history)</span>` : "";
       return `<tr><td class="text">${esc(r.channel)}</td><td class="text">${label[r.method]}${fb}</td><td>${r.campaigns}</td>` +
@@ -420,7 +425,7 @@ function renderFlagRates(m, label) {
     `campaign ended on budget. Caught: share of days flagged in a replay where the campaign ended ${m.miss_pct}% over ` +
     "(or under) budget. A wider early band raises fewer false alarms and catches fewer real misses." : "";
   const head = ["Days into the campaign", "Spread", "Band", "Days judged", "False alarms", "Overspend caught", "Underspend caught"];
-  $("flag-rates-table").innerHTML = rows.length ? `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
+  $("flag-rates-table").innerHTML = rows.length ? headRow(head) +
     rows.map((r) => `<tr><td class="text">${r.days}</td><td class="text">${label[r.method]}</td>` +
       `<td class="text">${band[r.band_rule]}</td><td>${r.days_judged}</td><td>${r.false_alarm_pct}%</td>` +
       `<td>${r.overspend_caught_pct}%</td><td>${r.underspend_caught_pct}%</td></tr>`).join("") : "";
@@ -463,7 +468,7 @@ async function fillEdit(id) {
     (["active", "paused"].includes(c.status) ? " Its budget cannot go below what it has spent, and its end date cannot move before its last day with spend." : "");
   const log = await api(`/api/campaigns/${id}/changes`);
   $("change-log").innerHTML = log.length
-    ? `<tr><th class="text">When</th><th class="text">Who</th><th class="text">Field</th><th class="text">Old</th><th class="text">New</th><th class="text">Reason</th></tr>` +
+    ? headRow(["When", "Who", "Field", "Old", "New", "Reason"]) +
       log.map((l) => `<tr>${[l.changed_at, l.changed_by, l.field, l.old_value, l.new_value, l.reason].map((v) => `<td class="text">${esc(v)}</td>`).join("")}</tr>`).join("")
     : `<tr><td class="text">No changes recorded for this campaign.</td></tr>`;
 }
@@ -501,18 +506,18 @@ async function importFile(preview) {
     const reasons = Object.entries(r.reasons).map(([k, v]) => `<tr><td class="text">${esc(k)}</td><td>${v}</td></tr>`).join("");
     const cols = r.preview.length ? Object.keys(r.preview[0]) : [];
     const sample = cols.length
-      ? `<p>First ${r.preview.length} accepted row(s) as they ${preview ? "would be" : "were"} loaded:</p><div class="table-wrap"><table>` +
-        `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>` +
+      ? `<p>First ${r.preview.length} accepted row(s) as they ${preview ? "would be" : "were"} loaded:</p><div class="table-wrap"><table aria-label="First accepted rows">` +
+        headRow(cols, "") +
         r.preview.map((row) => `<tr>${cols.map((c) => `<td>${esc(row[c] ?? "")}</td>`).join("")}</tr>`).join("") + "</table></div>"
       : "";
     $("import-result").innerHTML =
       `<p><b>${preview ? "Preview only: nothing was loaded." : `Loaded as import #${r.import_id}.`}</b></p>` +
-      `<table><tr><th>Rows read</th><th>Accepted</th><th>Rejected</th><th>Duplicates</th></tr>` +
+      `<table aria-label="Import reconciliation">${headRow(["Rows read", "Accepted", "Rejected", "Duplicates"], "")}` +
       `<tr><td>${r.rows_read}</td><td>${r.accepted}</td><td>${r.rejected}</td><td>${r.duplicates}</td></tr></table>` +
       `<p>Money in file ${num(r.source_money, 2)} = ${preview ? "would load" : "loaded"} ${num(r.loaded_money, 2)} + rejected ${num(r.rejected_money, 2)}` +
       ` + duplicate ${num(r.duplicate_money, 2)}: <b>${r.reconciles ? "reconciles" : "does NOT reconcile"}</b>` +
       (r.unparsed_money ? ` (${r.unparsed_money} money cell(s) could not be read)` : "") + `.</p>` +
-      (reasons ? `<table><tr><th class="text">Rejected because</th><th>Rows</th></tr>${reasons}</table>` : "") +
+      (reasons ? `<table aria-label="Rejected rows by reason">${headRow(["Rejected because", "Rows"])}${reasons}</table>` : "") +
       (r.rejected && !preview ? `<p><a href="/api/imports/${r.import_id}/rejected.csv">Download rejected rows with reasons</a></p>` : "") +
       `<p class="muted">Columns used: ${esc(Object.entries(r.columns).map(([k, v]) => `${k} = "${v}"`).join(", "))}</p>` + sample;
     if (!preview) refresh();
@@ -520,13 +525,13 @@ async function importFile(preview) {
 }
 
 function renderImports(rows) {
-  const head = ["#", "File", "Kind", "When", "Read", "Accepted", "Rejected", "Duplicates", "Loaded money", ""];
-  $("import-history").innerHTML = `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
+  const head = ["#", "File", "Kind", "When", "Read", "Accepted", "Rejected", "Duplicates", "Loaded money", "Undo"];
+  $("import-history").innerHTML = headRow(head) +
     rows.slice().reverse().map((r) =>
       `<tr><td>${r.id}</td><td class="text">${esc(r.filename)}</td><td class="text">${esc(r.kind)}</td>` +
       `<td class="text">${esc(r.created_at)}</td><td>${r.rows_read}</td><td>${r.accepted}</td><td>${r.rejected}` +
       (r.rejected ? ` <a href="/api/imports/${r.id}/rejected.csv">rows</a>` : "") + `</td><td>${r.duplicates}</td>` +
-      `<td>${num(r.loaded_money, 2)}</td><td><button type="button" class="link undo" data-id="${r.id}" data-n="${r.accepted}">undo</button></td></tr>`).join("");
+      `<td>${num(r.loaded_money, 2)}</td><td><button type="button" class="link undo" data-id="${r.id}" data-n="${r.accepted}" aria-label="Undo import ${r.id}, ${esc(r.filename)}">undo</button></td></tr>`).join("");
   document.querySelectorAll("button.undo").forEach((b) => (b.onclick = async () => {
     if (!confirm(`Remove the ${b.dataset.n} row(s) loaded by import #${b.dataset.id}?`)) return;
     try {

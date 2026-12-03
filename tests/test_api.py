@@ -251,3 +251,17 @@ def test_report_comparison_choice(client):
     assert "compared with the average week of 2023-W46 to 2023-W49" in head
     bad = client.get("/api/report", params=dict(base, compare="last_year"))
     assert bad.status_code == 400 and "comparison must be one of" in bad.json()["error"]
+
+
+def test_page_is_readable_by_a_screen_reader(client):
+    """Every table has a name, every chart names itself and points to its table, results are announced,
+    and every header cell the script writes says which way it heads (scope)."""
+    page = client.get("/").text
+    tables = re.findall(r"<table[^>]*>", page)
+    assert tables and all('aria-label="' in t for t in tables)
+    charts = re.findall(r'<div id="chart-[^"]+" class="chart"[^>]*>', page)
+    assert len(charts) == 6 and all('role="img" aria-label="Chart: ' in c for c in charts)
+    for area in ("campaign-msg", "import-result", "utm-result", "utm-check-result"):
+        assert re.search(rf'id="{area}" aria-live="polite"', page)
+    script = client.get("/static/app.js").text
+    assert re.findall(r"<th(?! scope=)", script) == []
