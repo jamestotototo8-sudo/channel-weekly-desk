@@ -46,22 +46,34 @@ endpoints and the dashboard page; measurement program; CI.
 - Every chart has a "Numbers behind the chart" table with the same values.
 - Printable HTML weekly report (`/report/print`), linked next to the CSV and .xlsx downloads.
 
+## Done in session 4 (2026-12-03)
+
+- The committed sample is now 104 weeks per brand (2,184 days, 773 KB) instead of 26, all three
+  brands, so every day of the second year has its day 52 weeks earlier.
+- Third budget spread, *same days last year* (364 days back, weekday-aligned), with hand-checked
+  tests and a worked example. Back-tested like for like on the second year: it cut false alarms in
+  November-December for two brands (Apparel 33% -> 8%) but raised them in other months
+  (brand-ac9965a4 33% -> 53%), so it is offered, explained, and not recommended by default.
+- The channel spend-vs-budget chart now covers live campaigns only and flags with the selected
+  pace band. With two years of completed months it had been showing every channel near 100%.
+- Chart filters work from the keyboard (row buttons in the tables under the charts), with focus outlines.
+
 ## Corrected
 
-- *Within-month profile from the same month last year* (old item 1) cannot be built or tested
-  on the committed sample: it covers 26 weeks (July 2023 to January 2024), so there is no "same
-  month last year". The full figshare file has more: the three sampled brands start between March and
-  October 2021, so a longer cut (and a check that it stays small enough to commit) would allow it.
+- *Within-month profile from the same month last year*: first judged impossible on the 26-week
+  sample, then done by cutting a longer sample (session 4). "Same month" became "same days 52
+  weeks earlier" so weekdays line up; a calendar-month match would compare a Monday with a Tuesday.
+- Earlier README figures (26 weeks) were replaced by the 104-week measurements; the early
+  false-alarm share in days 7-13 is 54-67%, not "about 70%".
 
 ## Next sessions
 
-1. **Longer real sample for a seasonal profile**: cut 18 months for one brand from the full
-   figshare file, then try a within-month spend profile from the same month a year earlier and
-   compare it in the same back-test (false alarms and misses caught).
-2. **Per-channel conversions path on real data**: find a public export with platform-reported
+1. **Per-channel conversions path on real data**: find a public export with platform-reported
    conversions (and its licence) to exercise channel CPA/ROAS beyond the synthetic tests.
-3. **Accessibility, the rest**: keyboard focus styles on chart filters (clicking a bar or week
-   has no keyboard equivalent besides the selects), dark mode validated against a dark surface.
-4. **Channel-level pace band**: the "Spend vs budget by channel" chart still uses fixed 90/110
-   cut-offs in its explanation; make it follow the selected band.
+2. **Seasonal spread only in season**: the back-test suggests last year's shape for November and
+   December and the straight line elsewhere. Try that as a rule, judged in the same back-test,
+   and align moving dates (Black Friday) instead of a fixed 364-day shift.
+3. **Accessibility, the rest**: dark mode validated against a dark surface; a screen-reader pass
+   on the campaign and import tables.
+4. **Weekly chart axis**: 104 weeks of labels are crowded; label every fourth week or by month.
 5. **Silence the Starlette TestClient deprecation** (httpx -> httpx2) once the pinned versions allow it.
