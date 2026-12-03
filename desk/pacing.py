@@ -1,0 +1,155 @@
+"""Spend against budget: per campaign to date, and per channel and ISO week.
+
+Budgets are spread evenly over a campaign's days (straight-line). A week's budget
+for a channel is the sum, over its campaigns, of budget x (campaign days inside the
+week / campaign days in total). Weeks are ISO weeks, Monday to Sunday, named like
+2024-W01; the ISO year can differ from the calendar year at a year end
+(2024-12-30 is in 2025-W01).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+
+ON_PACE_BAND = 10.0  # percent either side of the straight-line expectation
+
+
+def iso_week(d: dt.date | str) -> str:
+    d = dt.date.fromisoformat(d) if isinstance(d, str) else d
+    year, week, _ = d.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def week_monday(d: dt.date | str) -> dt.date:
+    d = dt.date.fromisoformat(d) if isinstance(d, str) else d
+    return d - dt.timedelta(days=d.weekday())
+
+
+def overlap_days(a_start: dt.date, a_end: dt.date, b_start: dt.date, b_end: dt.date) -> int:
+    return max(0, (min(a_end, b_end) - max(a_start, b_start)).days + 1)
+
+
+def last_data_date(conn: sqlite3.Connection, account: str) -> dt.date | None:
+    row = conn.execute("SELECT MAX(date) FROM channel_daily WHERE account = ?", (account,)).fetchone()
+    return dt.date.fromisoformat(row[0]) if row[0] else None
+
+
+def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = None) -> dict:
+    """Where a campaign stands on `as_of` (default: the account's last day with data)."""
+    as_of = as_of or last_data_date(conn, c["account"]) or dt.date.today()
+    start, end = dt.date.fromisoformat(c["start_date"]), dt.date.fromisoformat(c["end_date"])
+    total_days = (end - start).days + 1
+    upto = min(end, as_of)
+    elapsed = max(0, (upto - start).days + 1)
+    spend, data_days = conn.execute(
+        "SELECT COALESCE(SUM(spend), 0), COUNT(DISTINCT date) FROM channel_daily "
+        "WHERE account = ? AND channel = ? AND date BETWEEN ? AND ?",
+        (c["account"], c["channel"], c["start_date"], upto.isoformat()),
+    ).fetchone()
+    spend = round(spend, 2)
+    expected = round(c["budget"] * elapsed / total_days, 2)
+    out = {
+        "campaign_id": c["id"], "name": c["name"], "channel": c["channel"], "status": c["status"],
+        "owner": c["owner"], "start_date": c["start_date"], "end_date": c["end_date"],
+        "budget": c["budget"], "spend": spend, "as_of": as_of.isoformat(),
+        "days_total": total_days, "days_elapsed": elapsed, "days_with_data": data_days,
+        "spend_pct_of_budget": round(spend / c["budget"] * 100, 1),
+        "expected_to_date": expected, "remaining": round(c["budget"] - spend, 2),
+        "pace_pct": None, "flag": None, "note": c.get("note", ""),
+    }
+    if elapsed == 0:
+        out["flag"] = "not started"
+        return out
+    out["pace_pct"] = round(spend / expected * 100, 1)
+    if spend > c["budget"]:
+        out["flag"] = "over budget"
+    elif out["pace_pct"] > 100 + ON_PACE_BAND:
+        out["flag"] = "ahead of plan"
+    elif out["pace_pct"] < 100 - ON_PACE_BAND:
+        out["flag"] = "behind plan"
+    else:
+        out["flag"] = "on pace"
+    if data_days < elapsed:
+        out["flag"] += f"; data missing for {elapsed - data_days} of {elapsed} days"
+    return out
+
+
+def weekly_spend_vs_budget(conn: sqlite3.Connection, account: str, channel: str | None = None) -> list[dict]:
+    """One row per ISO week and channel that has spend or budget."""
+    params: list = [account]
+    ch_sql = ""
+    if channel:
+        ch_sql = " AND channel = ?"
+        params.append(channel)
+    spend_rows = conn.execute(
+        f"SELECT date, channel, spend FROM channel_daily WHERE account = ?{ch_sql}", params).fetchall()
+    campaigns = [dict(r) for r in conn.execute(
+        f"SELECT * FROM campaigns WHERE account = ? AND status != 'cancelled'{ch_sql}", params)]
+
+    cells: dict[tuple[str, str], dict] = {}
+
+    def cell(monday: dt.date, ch: str) -> dict:
+        key = (monday.isoformat(), ch)
+        if key not in cells:
+            cells[key] = {"week": iso_week(monday), "week_start": monday.isoformat(), "channel": ch,
+                          "spend": 0.0, "budget": 0.0, "data_days": set(), "plan_days": 0}
+        return cells[key]
+
+    for r in spend_rows:
+        c = cell(week_monday(r["date"]), r["channel"])
+        c["spend"] += r["spend"]
+        c["data_days"].add(r["date"])
+    for camp in campaigns:
+        start, end = dt.date.fromisoformat(camp["start_date"]), dt.date.fromisoformat(camp["end_date"])
+        total = (end - start).days + 1
+        monday = week_monday(start)
+        while monday <= end:
+            days = overlap_days(start, end, monday, monday + dt.timedelta(days=6))
+            c = cell(monday, camp["channel"])
+            c["budget"] += camp["budget"] * days / total
+            c["plan_days"] += days
+            monday += dt.timedelta(days=7)
+
+    out = []
+    for key in sorted(cells):
+        c = cells[key]
+        c["spend"], c["budget"] = round(c["spend"], 2), round(c["budget"], 2)
+        c["data_days"] = len(c["data_days"])
+        c["variance"] = round(c["spend"] - c["budget"], 2)
+        notes = []
+        if c["data_days"] < 7:
+            notes.append(f"data for {c['data_days']} of 7 days")
+        if 0 < c["plan_days"] < 7:
+            notes.append(f"campaign covers {c['plan_days']} of 7 days")
+        if c["budget"]:
+            c["spend_pct_of_budget"] = round(c["spend"] / c["budget"] * 100, 1)
+        else:
+            c["spend_pct_of_budget"] = None
+            if c["spend"]:
+                notes.append("no planned budget this week (unplanned spend)")
+        c["partial"] = bool(c["data_days"] < 7 or 0 < c["plan_days"] < 7)
+        c["notes"] = "; ".join(notes)
+        out.append(c)
+    return out
+
+
+def channel_spend_vs_budget(conn: sqlite3.Connection, account: str, as_of: dt.date | None = None) -> list[dict]:
+    """Per channel: total budget of live campaigns, budget expected to date, spend inside campaign dates."""
+    by_ch: dict[str, dict] = {}
+    for camp in conn.execute("SELECT * FROM campaigns WHERE account = ? AND status != 'cancelled' "
+                             "ORDER BY channel", (account,)):
+        p = campaign_pacing(conn, dict(camp), as_of)
+        row = by_ch.setdefault(p["channel"], {"channel": p["channel"], "budget": 0.0, "expected_to_date": 0.0,
+                                              "spend": 0.0, "campaigns": 0})
+        row["budget"] += p["budget"]
+        row["expected_to_date"] += p["expected_to_date"]
+        row["spend"] += p["spend"]
+        row["campaigns"] += 1
+    out = []
+    for row in by_ch.values():
+        for k in ("budget", "expected_to_date", "spend"):
+            row[k] = round(row[k], 2)
+        row["spend_pct_of_budget"] = round(row["spend"] / row["budget"] * 100, 1)
+        row["pace_pct"] = round(row["spend"] / row["expected_to_date"] * 100, 1) if row["expected_to_date"] else None
+        out.append(row)
+    return out

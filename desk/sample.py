@@ -46,3 +46,12 @@ def load_sample(conn: sqlite3.Connection, hold_back: bool = True, path: Path = S
     out = importer.import_file(conn, "conjura_sample.csv (outcome rows)",
                                _csv_bytes(conjura.to_outcome_rows(wide)), "outcomes")
     return ch, out
+
+
+def load_demo(conn: sqlite3.Connection) -> dict:
+    """Sample data plus an illustrative monthly plan for each account (see plan.build_demo_plan)."""
+    from . import plan
+
+    ch, out = load_sample(conn)
+    campaigns = sum(len(plan.build_demo_plan(conn, a["key"])) for a in db.accounts(conn))
+    return {"channel_import": ch, "outcome_import": out, "campaigns": campaigns}

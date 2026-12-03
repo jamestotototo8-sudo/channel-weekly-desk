@@ -16,7 +16,7 @@ def demo_db_path(tmp_path_factory):
     """The real sample loaded once (with the held-back Meta week) for read-only tests."""
     path = tmp_path_factory.mktemp("demo") / "demo.sqlite3"
     c = db.connect(path)
-    sample.load_sample(c)
+    sample.load_demo(c)
     c.close()
     return path
 

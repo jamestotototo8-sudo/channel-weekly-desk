@@ -79,9 +79,6 @@ def test_demo_budget_is_trailing_average_times_days(conn):
 
 
 def test_demo_plan_on_real_sample(demo):
-    if not plan.list_campaigns(demo):
-        for acc in ("brand-ac9965a4", "brand-3340d86d", "brand-cea862c0"):
-            plan.build_demo_plan(demo, acc)
     rows = plan.list_campaigns(demo)
     assert rows and all("illustrative" in c["note"] for c in rows)
     assert {c["status"] for c in rows} == {"completed", "active"}
