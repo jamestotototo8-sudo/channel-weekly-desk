@@ -1,5 +1,6 @@
 """FastAPI TestClient tests: endpoints, uploads, errors and downloads, on the real sample."""
 import io
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -130,6 +131,10 @@ def test_dashboard_page_and_static_assets(client):
     assert "illustrative" in page.text  # budgets are labelled as not real plans
     assert "CC BY 4.0" in page.text      # data attribution is on the page
     assert "Budget spread" in page.text and "method-table" in page.text
+    assert "Pace band" in page.text and "flag-rates-table" in page.text
+    # every chart has a table with its numbers, for readers who cannot use the chart
+    charts = re.findall(r'id="(chart-[a-z-]+)" class="chart"', page.text)
+    assert len(charts) == 6 and all(f'id="{c}-table"' in page.text for c in charts)
 
 
 def test_pacing_method_changes_budget_to_date_but_not_spend(client):

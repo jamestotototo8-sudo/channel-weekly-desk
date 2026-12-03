@@ -208,7 +208,7 @@ Then open http://127.0.0.1:8000/. The first start creates `desk.sqlite3` and loa
 and the illustrative plan (`--reset` starts again, `--port` changes the port).
 
 On the page: pick an account, channel, week, budget spread method and pace band (clicking a channel bar or
-a week also filters); compare the two spread methods in the back-test table; edit a campaign
+a week also filters); open "Numbers behind the chart" under any chart to read its values as a table; compare the two spread methods in the back-test table; edit a campaign
 (the allowed fields depend on its status) and read its change log; preview and then import
 `data/sample/messy_meta_export.csv` to see the reconciliation, download the rejected rows, and
 undo the import from the history table; build a UTM link for a planned campaign; download the

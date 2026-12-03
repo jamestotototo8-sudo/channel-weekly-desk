@@ -34,6 +34,12 @@ function chart(id) {
 }
 window.addEventListener("resize", () => Object.values(charts).forEach((c) => c.resize()));
 
+// The table under a chart: one row per category, one column per series, same numbers as the chart.
+function chartTable(id, firstHead, labels, cols) {
+  $(`${id}-table`).innerHTML = `<tr><th class="text">${esc(firstHead)}</th>${cols.map((c) => `<th>${esc(c.head)}</th>`).join("")}</tr>` +
+    labels.map((l, i) => `<tr><td class="text">${esc(l)}</td>${cols.map((c) => `<td>${esc(c.values[i] ?? c.missing ?? "")}</td>`).join("")}</tr>`).join("");
+}
+
 const AXIS = {
   axisLine: { lineStyle: { color: "#d0d0cc" } },
   axisLabel: { color: TEXT2 },
@@ -147,6 +153,10 @@ function renderBudget(d) {
       { name: "Spend", type: "bar", data: rows.map((r) => r.spend), itemStyle: { borderRadius: [0, 4, 4, 0] } },
     ],
   }, true);
+  chartTable("chart-budget", "Channel", names, [
+    { head: "Budget to date (illustrative)", values: rows.map((r) => money(r.expected_to_date)) },
+    { head: "Spend", values: rows.map((r) => money(r.spend)) },
+    { head: "Pace", values: rows.map((r) => (r.pace_pct == null ? null : `${r.pace_pct}%`)), missing: "no budget to date" }]);
   chart("chart-budget").off("click");
   chart("chart-budget").on("click", (p) => { state.channel = names[p.dataIndex]; refresh(); });
   const over = rows.filter((r) => r.pace_pct > 110).map((r) => `${r.channel} (${r.pace_pct}%)`);
@@ -187,6 +197,10 @@ function renderWeeklyBudget(d) {
           symbol: byWeek[w].partial ? "emptyCircle" : "circle" })), symbolSize: 8, lineStyle: { width: 2 } },
     ],
   }, true);
+  chartTable("chart-weekly-budget", "Week", weeks, [
+    { head: "Weekly budget (illustrative)", values: weeks.map((w) => money(byWeek[w].budget)) },
+    { head: "Spend", values: weeks.map((w) => (byWeek[w].dataDays ? money(byWeek[w].spend) : null)), missing: "no data" },
+    { head: "Notes", values: weeks.map((w) => byWeek[w].notes.join("; ")) }]);
   $("explain-weekly-budget").textContent = `Weekly budget = the part of each campaign's budget expected in that week. ` +
     SPREAD_TEXT[state.method] + "Hollow points are partial weeks (missing data days or a campaign covering part of the week). Click a week to filter.";
   chart("chart-weekly-budget").off("click");
@@ -211,6 +225,8 @@ function renderLines(id, d, metric, fmtTip, fmtAxis) {
     yAxis: { type: "value", ...AXIS, axisLabel: { color: TEXT2, formatter: fmtAxis } },
     series,
   }, true);
+  chartTable(id, "Week", weeks, series.map((s) => ({ head: s.name, values: s.data.map((v) => (v == null ? null : fmtTip(v))),
+    missing: "not computable" })));
 }
 
 function renderFunnel(d) {
@@ -222,7 +238,7 @@ function renderFunnel(d) {
       return `<b>${esc(s.stage)}</b><br>${num(s.value)}<br>` +
         (s.rate_from_previous != null ? `${pct(s.rate_from_previous)} of previous stage<br>` : "") + `level: ${s.level}`; } },
     grid: { left: 210, right: 150, top: 10, bottom: 20 },
-    xAxis: { type: "log", ...AXIS, axisLabel: { color: TEXT2, formatter: (v) => num(v) } },
+    xAxis: { type: "log", ...AXIS, axisLabel: { color: TEXT2, formatter: (v) => Intl.NumberFormat("en-US", { notation: "compact" }).format(v) } },
     yAxis: { type: "category", inverse: true, data: stages.map((s) => s.stage), ...AXIS },
     series: [{ type: "bar", data: stages.map((s) => ({ value: s.value,
         itemStyle: { color: s.level === "business" ? "#6a4ce2" : "#257de0", borderRadius: [0, 4, 4, 0] } })),
@@ -230,6 +246,10 @@ function renderFunnel(d) {
         formatter: (p) => { const s = stages[p.dataIndex];
           return s.rate_from_previous != null ? `${num(s.value)} (${pct(s.rate_from_previous)})` : num(s.value); } } }],
   }, true);
+  chartTable("chart-funnel", "Stage", stages.map((s) => s.stage), [
+    { head: "Count", values: stages.map((s) => num(s.value)) },
+    { head: "Share of previous stage", values: stages.map((s) => (s.rate_from_previous == null ? null : pct(s.rate_from_previous))) },
+    { head: "Level", values: stages.map((s) => s.level) }]);
   $("explain-funnel").textContent = (f.withheld ? `Purchase stage withheld: ${f.withheld}. ` : "") +
     "Blue stages are per channel (platforms report them); purple stages are business-wide (paid clicks plus non-paid visits, and all purchases). " +
     "Percentages are the share carried from the stage before (purchases are a share of all visits). Log scale, because impressions are hundreds of times larger than purchases.";
@@ -248,6 +268,11 @@ function renderRoas(d) {
     series: [{ name: "Blended ROAS", type: "line", data: rows.map((r) => r.blended_roas), symbolSize: 6,
       lineStyle: { width: 2 }, itemStyle: { color: "#6a4ce2" } }],
   }, true);
+  chartTable("chart-roas", "Week", rows.map((r) => r.week), [
+    { head: "Paid spend", values: rows.map((r) => money(r.spend)) },
+    { head: "Revenue", values: rows.map((r) => money(r.revenue)) },
+    { head: "Blended ROAS", values: rows.map((r) => (r.blended_roas == null ? null : r.blended_roas.toFixed(2))), missing: "not computable" },
+    { head: "Blended CPA", values: rows.map((r) => (r.blended_cpa == null ? null : money(r.blended_cpa))), missing: "not computable" }]);
 }
 
 // ------------------------------------------------------------------ tables
