@@ -1,0 +1,17 @@
+{
+  "name": "channel-weekly-desk",
+  "language": "Python",
+  "tech": ["Python", "FastAPI", "SQLite", "Excel (openpyxl)", "Apache ECharts", "GitHub Actions"],
+  "targets": ["marketing operations", "campaign analytics", "dashboard reporting"],
+  "bullets": [
+    "Built a marketing campaign tracker (Python, FastAPI, SQLite) for campaign analytics: CTR, CPC, CPM, CPA, ROAS by channel and ISO week on real figshare data for 3 brands",
+    "Wrote a CSV/Excel import with column mapping, duplicate checks and spend reconciliation; a messy ad export reconciled exactly (10 loaded, 5 rejected with reasons, 15 duplicates)",
+    "Showed averaging daily ratios misstates CPM by up to 116% and blended CPA by 21.67% vs ratio of sums; dashboard reporting exports weekly CSV/.xlsx reports"
+  ],
+  "summary": {
+    "what": "A web dashboard for weekly marketing operations: campaign plan with budgets and status rules, import of ad-platform exports, spend vs budget pacing, channel and blended metrics, funnel, UTM link builder and a weekly CSV/.xlsx report, on real anonymised brand data from figshare.",
+    "how": "Python modules with one job each (importer, metrics, pacing, plan, utm, report) over SQLite, served by FastAPI to one plain-JavaScript page with vendored ECharts. Metrics are ratios of sums with a written data requirement; 81 pytest tests with hand-checked values; a measurement script produces every number in the README; GitHub Actions runs both.",
+    "hardest": "Being honest about what the data supports: purchases in the dataset are only recorded for each brand, so channel CPA and ROAS had to be withheld with a reason instead of guessed, and the importer had to tell a harmless re-import apart from a restated day that would silently change spend.",
+    "say": "I built a weekly campaign tracker on a public marketing-mix dataset that imports ad exports, reconciles spend to the cent and reports pacing and channel metrics. The key rule is that every metric states the data it needs, so channel ROAS shows as not computable when purchases are only recorded business-wide. Measuring on the real data, averaging daily ratios instead of dividing sums was off by up to 116% for CPM."
+  }
+}
