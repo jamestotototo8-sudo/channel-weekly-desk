@@ -171,6 +171,9 @@ const SPREAD_TEXT = {
   straight_line: "Budget to date = each campaign's budget x days elapsed / days in the campaign (straight line). ",
   weekday: "Budget to date = each campaign's budget x weight of the days elapsed / weight of all campaign days, " +
     "where a weekday's weight is its share of the channel's spend in the 8 weeks before the campaign (x 7). ",
+  last_year: "Budget to date = each campaign's budget x the channel's spend on the same days 52 weeks earlier / its " +
+    "spend over the whole campaign period then, so the budget follows last year's shape (straight line where a year " +
+    "earlier has no data). ",
 };
 
 function renderWeeklyBudget(d) {
@@ -340,17 +343,18 @@ function renderCampaigns(rows) {
 }
 
 function renderMethods(m) {
-  const label = { straight_line: "Straight line", weekday: "Weekday-weighted" };
+  const label = { straight_line: "Straight line", weekday: "Weekday-weighted", last_year: "Same days last year" };
   $("explain-methods").textContent =
     `Back-test on this account's completed campaigns: each budget is set to what the campaign really spent, so a ` +
     `perfect spread would never flag it. From day ${m.first_judged_day} on, a day counts as a false alarm when the pace ` +
     `falls outside +-${m.band_pct}% of the expected spend to date. Error = gap between expected and actual share of the ` +
-    `total spent to date, in percentage points. Weekday-weighted is recommended only when it cuts false alarms by at ` +
-    `least ${m.min_gain_pp} points; smaller gains are noise, and the straight line is easier to explain.`;
+    `total spent to date, in percentage points. Another method is recommended over the straight line only when it cuts ` +
+    `false alarms by at least ${m.min_gain_pp} points; smaller gains are noise, and the straight line is easier to ` +
+    `explain. A campaign without the history a method needs is spread by the straight line under that method too.`;
   const head = ["Channel", "Method", "Campaigns", "Days judged", "Mean error (pp)", "False-alarm days", "Recommended"];
   $("method-table").innerHTML = `<tr>${head.map((h) => `<th class="text">${h}</th>`).join("")}</tr>` +
     (m.rows.length ? m.rows.map((r) => {
-      const fb = r.fell_back_to_straight_line ? ` <span class="muted">(${r.fell_back_to_straight_line} fell back: thin history)</span>` : "";
+      const fb = r.fell_back_to_straight_line ? ` <span class="muted">(${r.fell_back_to_straight_line} fell back: no history)</span>` : "";
       return `<tr><td class="text">${esc(r.channel)}</td><td class="text">${label[r.method]}${fb}</td><td>${r.campaigns}</td>` +
         `<td>${r.days_judged}</td><td>${r.mean_error_pp ?? ""}</td><td>${r.false_alarm_days} (${r.false_alarm_pct ?? ""}%)</td>` +
         `<td class="text">${m.recommended[r.channel] === r.method ? "yes" : ""}</td></tr>`;

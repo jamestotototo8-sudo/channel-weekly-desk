@@ -11,7 +11,8 @@ Sections:
    from the correct figure, per metric, on each account.
 3. Withheld metric cells: share of channel-week cells where a metric is not computable, and why.
 4. Pacing back-test on the completed illustrative monthly campaigns: straight line vs
-   weekday-weighted spread (false-alarm days, mean error), and fixed vs tapered pace band
+   weekday-weighted vs same-days-last-year spread (false-alarm days, mean error; all campaigns,
+   then like for like where a year earlier is in the sample), and fixed vs tapered pace band
    (false alarms against caught over/underspends, by how far into the campaign).
 5. Timing: sample load throughput and API latency through the FastAPI TestClient.
 """
@@ -91,10 +92,30 @@ def withheld(conn) -> str:
     return md_table(["account", "metric", "channel-week cells", "withheld", "share", "reasons (cells)"], rows)
 
 
+def like_for_like(conn, account: str) -> list[list]:
+    """False-alarm share per method on the campaigns every method can spread from its own history."""
+    campaigns = [c for c in backtest.completed_campaigns(conn, account)
+                 if spread.campaign_profile(conn, c, "last_year")[1] is None]
+    out = []
+    for method in spread.METHODS:
+        tally = defaultdict(lambda: [0, 0])  # season -> [days judged, false alarms]
+        for c in campaigns:
+            scored = backtest.judged_days(conn, c, method)
+            season = "nov_dec" if c["start_date"][5:7] in ("11", "12") else "other"
+            for d in scored[0] if scored else []:
+                for key in (season, "all"):
+                    tally[key][0] += 1
+                    tally[key][1] += backtest.flag(d, "fixed") not in (None, "on pace")
+        pct = {k: f"{v[1] / v[0] * 100:.1f}%" if v[0] else "-" for k, v in tally.items()}
+        out.append([account, method, len(campaigns), tally["all"][0], pct["all"], pct.get("nov_dec", "-"),
+                    pct.get("other", "-")])
+    return out
+
+
 def spread_backtest() -> str:
     conn = db.connect()
     sample.load_sample(conn, hold_back=False)
-    rows, shapes, by_week = [], [], []
+    rows, shapes, by_week, seasonal = [], [], [], []
     for acc in db.accounts(conn):
         daily = {dt.date.fromisoformat(d): s for d, s in conn.execute(
             "SELECT date, SUM(spend) FROM channel_daily WHERE account = ? GROUP BY date", (acc["key"],))}
@@ -106,7 +127,8 @@ def spread_backtest() -> str:
         by_week += [[acc["key"], r["method"], r["band_rule"], r["days"], r["days_judged"],
                      f"{r['false_alarm_pct']}%", f"{r['overspend_caught_pct']}%", f"{r['underspend_caught_pct']}%"]
                     for r in backtest.flag_rates(conn, acc["key"])]
-        for method in ("straight_line", "weekday"):
+        seasonal += like_for_like(conn, acc["key"])
+        for method in spread.METHODS:
             rs = [r for r in per_channel if r["method"] == method]
             days = sum(r["days_judged"] for r in rs)
             err = sum(r["mean_error_pp"] * r["days_judged"] for r in rs) / days
@@ -118,6 +140,10 @@ def spread_backtest() -> str:
             + md_table(["account", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], shapes) + "\n\n"
             + md_table(["account", "method", "channels", "campaign-days judged", "mean error (pp)",
                         "false-alarm days", "channels where recommended"], rows)
+            + "\n\nLike for like: only campaigns whose days 52 weeks earlier are all in the sample (so the "
+              "last-year method did not fall back), split by campaign month. Fixed +-10% band.\n\n"
+            + md_table(["account", "method", "campaigns", "days judged", "false alarms, all months",
+                        "November and December", "other months"], seasonal)
             + "\n\nFlag rates by band rule and how far into the campaign the check is made (all channels). "
               f"Caught = days flagged ahead (behind) in a replay where the campaign ended {backtest.MISS:.0%} over "
               "(under) budget with the same daily shape. Tapered band = +-10% x sqrt(campaign days / days elapsed).\n\n"
@@ -170,17 +196,19 @@ def main() -> None:
     sample.load_sample(conn, hold_back=False)  # full sample for the metric sections
     text = "\n\n".join([
         "# Measured results\n\nProduced by `python bench/measure.py` on the committed sample "
-        "(data/sample/conjura_sample.csv, 546 days across 3 brand time series).",
+        f"(data/sample/conjura_sample.csv, {conn.execute('SELECT COUNT(*) FROM outcomes_daily').fetchone()[0]} "
+        "days across 3 brand time series).",
         "## 1. Import reconciliation\n\nThe sample load holds back one Meta week, as the demo does; the messy export then brings it in, and is imported twice to show that a re-import adds nothing.\n\n" + reconciliation(),
         "## 2. Ratio of sums vs mean of daily ratios\n\n"
-        "gap = (mean of daily ratios - ratio of sums) / ratio of sums, over each account's 26 weeks. "
+        "gap = (mean of daily ratios - ratio of sums) / ratio of sums, over each account's 104 weeks. "
         "Positive means the shortcut overstates the metric.\n\n" + ratio_gaps(conn),
         "## 3. Withheld channel-week cells (full sample, nothing held back)\n\n" + withheld(conn),
         "## 4. Budget spread back-test\n\n"
         "Completed illustrative monthly campaigns, budget set to what each really spent. From day "
         f"{backtest.FIRST_JUDGED_DAY} on, a false alarm is a day whose pace is outside +-10% of the expected "
         "spend to date although the month ended exactly on budget. Error = |expected - actual share of the total "
-        "spent to date|. Weekday-weighted is recommended for a channel only if it cuts false-alarm days by at least "
+        "spent to date|. A method other than the straight line is recommended for a channel only if it cuts "
+        "false-alarm days by at least "
         f"{backtest.MIN_GAIN_PP:.0f} points.\n\n" + spread_backtest(),
         "## 5. Timing\n\n" + timing(3 if args.quick else 10),
     ]) + "\n"

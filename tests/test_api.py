@@ -151,6 +151,11 @@ def test_pacing_method_changes_budget_to_date_but_not_spend(client):
     assert client.get("/api/dashboard", params=dict(base, method="x")).json()["error"].startswith("pacing method")
     rep = client.get("/api/report.csv", params=dict(base, method="weekday")).text
     assert "budget spread: weekday" in rep.splitlines()[0]
+    ly = client.get("/api/campaigns", params=dict(base, method="last_year")).json()
+    assert [c["spend"] for c in sl] == [c["spend"] for c in ly]
+    # the first campaigns have no data 52 weeks earlier and say so; later ones use last year's shape
+    notes = [c["method_note"] for c in ly]
+    assert "52 weeks earlier; straight line used" in notes[0] and None in notes
 
 
 def test_band_rule_changes_flags_not_pace(client):
@@ -170,10 +175,14 @@ def test_band_rule_changes_flags_not_pace(client):
 def test_pacing_methods_backtest_endpoint(client):
     body = client.get("/api/pacing-methods", params={"account": ACC}).json()
     methods = {(r["channel"], r["method"]) for r in body["rows"]}
-    assert ("tiktok", "straight_line") in methods and ("tiktok", "weekday") in methods
+    assert {m for ch, m in methods if ch == "tiktok"} == {"straight_line", "weekday", "last_year"}
     assert set(body["recommended"]) == {r["channel"] for r in body["rows"]}
+    # the sample has two years per brand: campaigns in the first year have no year-earlier data
+    by_method = {r["method"]: r for r in body["rows"] if r["channel"] == "google_paid_search"}
+    assert 0 < by_method["last_year"]["fell_back_to_straight_line"] < by_method["last_year"]["campaigns"]
+    assert by_method["straight_line"]["fell_back_to_straight_line"] == 0
     # every judged day appears once in the flag-rate split, per method and band rule
-    for method in ("straight_line", "weekday"):
+    for method in ("straight_line", "weekday", "last_year"):
         for band in ("fixed", "tapered"):
             assert (sum(r["days_judged"] for r in body["flag_rates"] if (r["method"], r["band_rule"]) == (method, band))
                     == sum(r["days_judged"] for r in body["rows"] if r["method"] == method))

@@ -74,7 +74,7 @@ week missing) / 270,988 purchases = 29.31 USD blended CPA, as the dashboard tile
 
 A campaign has a budget, a start and an end date. To say whether it is on track mid-way, the
 tool needs an idea of how much *should* have been spent by now. That is the **budget spread**,
-and there are two methods (`desk/spread.py`; the page has a selector):
+and there are three methods (`desk/spread.py`; the page has a selector):
 
 - **Straight line**: every day of the campaign gets the same share.
   budget to date = budget x days elapsed / days in the campaign.
@@ -84,8 +84,15 @@ and there are two methods (`desk/spread.py`; the page has a selector):
   budget to date = budget x (weights of the days elapsed / weights of all campaign days).
   With fewer than 4 weeks of history for some weekday, or no spend at all, it falls back to the
   straight line and says so.
+- **Same days last year**: each campaign day weighs what the channel spent on the same day 52
+  weeks (364 days) earlier, so a Monday is matched with a Monday.
+  budget to date = budget x (last year's spend on the matching days elapsed / last year's spend
+  over all matching days). This is the only method that knows about month-end pushes or a
+  November ramp-up. If any matching day has no data, or last year spent nothing then, it falls
+  back to the straight line and says so. In the demo, campaigns in each brand's first year fall
+  back, because the sample starts there.
 
-Then for either method:
+Then for every method:
 
 - **pace** = spend to date / budget to date
 - flag, with the default fixed band: over 110% "ahead of plan", under 90% "behind plan",
@@ -120,6 +127,21 @@ method is right when the weekly shape is strong and stable; the straight line is
 spend is roughly even, when there is little history, or when the person reading the number needs
 to recompute it by hand.
 
+### Worked example: when last year's shape is right (`tests/test_spread.py`)
+
+Last year, over the 28 days that line up with a campaign Monday 4 to Sunday 31 March 2024, the
+channel spent 50 a day for two weeks and 150 a day for two weeks: 700 + 2,100 = 2,800. This year's
+budget is 4,000, and after two weeks the campaign has spent 980.
+
+- Same days last year: 700 / 2,800 = 25% of last year's spend fell in the first two weeks, so
+  4,000 x 25% = 1,000 expected; pace 980 / 1,000 = 98% -> **on pace**.
+- Straight line: 4,000 x 14 / 28 = 2,000 expected; pace 49% -> **behind plan**.
+
+The weekly budgets follow last year: 500, 500, 1,500 and 1,500, still 4,000 in all.
+The last-year method is right when the flight repeats a pattern the channel really had a year
+ago (a seasonal sale, a month-end push). It is wrong when last year had one-off days, such as a
+promotion that is not being repeated or a pause, because it copies those as well.
+
 ### Which one to use: the back-test (`desk/backtest.py`)
 
 The page replays every completed campaign with its budget set to what it really spent (so the
@@ -134,18 +156,22 @@ k x (1/14 - 1/18) = k x 1.587 points; over days 7 to 14 the gaps are 0, 1, 2, 3,
 units, mean 17.5 x 1.587 / 8 = **3.47 points**, and no day leaves the +-10% band (the worst,
 Friday, is at 90.7%).
 
-The weekday method is recommended for a channel only if it cuts false-alarm days by at least
-5 points of the days judged. On the real sample it never did (README, Results): the weekday
-shape there is within about +-14% of an average day, small next to swings within the month.
-About half of the days judged looked off-pace under both methods although every month ended on
-budget. The page splits those false alarms by how far into the campaign the check was made
+A method other than the straight line is recommended for a channel only if it cuts false-alarm
+days by at least 5 points of the days judged. On the real sample neither did, on any channel
+(README, Results). The weekday shape there is within about +-10% of an average day, small next to
+swings within the month. Last year's shape, judged like for like on the campaigns that have a
+year of history, raised fewer false alarms in November and December for two brands (for the
+Apparel brand 8% against 33%) but more in other months (for brand-ac9965a4, 53% against 33%):
+outside the season, last year's daily ups and downs are mostly noise that this year does not repeat.
+A third to a half of the days judged looked off-pace under every method although every month
+ended on budget. The page splits those false alarms by how far into the campaign the check was made
 (days 7-13, 14-20, 21-27, 28 on). Pace compares totals to date, and early in a month those totals
 are small, so one slow or busy day moves the percentage a lot; by the last week the total to date
-is most of the month and the same day barely moves it. On the real sample about 70% of checks in
-days 7-13 were false alarms and under 10% from day 28 on. In the hand-checked test (`test_alarms_by_campaign_week_by_hand`),
-a 14-day campaign spending 50 a day in week 1 and 150 a day in week 2 (1,400 in all) is flagged on
-days 7 to 11 (day 7: 350 / 1,400 = 25% spent against 7/14 = 50% expected, pace 50%) and on pace
-from day 12 (1,100 / 1,400 = 78.6% against 12/14 = 85.7%, pace 91.7%): 5 of 7 checks in days 7-13.
+is most of the month and the same day barely moves it. On the real sample 54% to 67% of checks in
+days 7-13 were false alarms and under 5% from day 28 on. In the hand-checked test (`test_flag_rates_by_hand`),
+a 14-day campaign spending 60 a day in week 1 and 140 a day in week 2 (1,400 in all) is flagged on
+days 7 to 11 (day 7: 420 / 1,400 = 30% spent against 7/14 = 50% expected, pace 60%) and on pace
+from day 12 (1,120 / 1,400 = 80% against 12/14 = 85.7%, pace 93.3%): 5 of 7 checks in days 7-13.
 
 **Weekly budget**: each campaign gives each ISO week the part of its budget expected for the
 campaign days in that week. With the straight line that is budget x (campaign days in the week /
@@ -186,8 +212,8 @@ tapered band does not (89.1 > 100 - 11.28 = 88.72). Over days 7-13 the fixed ban
 alarms and the tapered band 4. Both catch the 20% overspend on days 12 and 13 only (112.0 is above
 110 and above 110.80), and the 20% underspend on all 7 days.
 
-On the real sample (README, Results) the tapered band cut false alarms in days 7-13 by about
-15 points and caught 10 to 20 points fewer real misses. Fixed is the default: it is the rule a
+On the real sample (README, Results) the tapered band cut false alarms in days 7-13 by 17 to 22
+points and caught 11 to 19 points fewer real misses. Fixed is the default: it is the rule a
 budget owner expects. Tapered is right when false alarms cost more than a week's delay, for
 example when every flag triggers a call with an agency.
 
@@ -299,10 +325,13 @@ judged against, for example "120.0% (+-21.0%)" on day 7 of a 31-day campaign und
 - *What stops double counting?* The key (account, date, channel) is unique in the database, and
   the importer compares values before loading.
 - *Why not just widen the band?* Because it also hides real overspends. The back-test shows both
-  sides: the tapered band removes about 15 points of false alarms early in the month and catches
-  10 to 20 points fewer real 20% misses.
+  sides: the tapered band removes 17 to 22 points of false alarms early in the month and catches
+  11 to 19 points fewer real 20% misses.
 - *Why not always use the weekday method?* It needs 8 weeks of history, it is harder to check
   by hand, and on this data it made no real difference. The back-test table shows per channel
   whether it would.
+- *Why not always use last year?* It needs a full year of history, and it copies last year's
+  one-off days. On this data it helped in the November and December peak and hurt in the other
+  months, so it is worth choosing for a seasonal flight, not as a default.
 - *What would change with real attribution?* If an export has per-channel `conversions` and
   `conversion_value` columns, the same code shows channel conversion rate, CPA and ROAS.

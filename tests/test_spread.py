@@ -44,20 +44,20 @@ def test_thin_history_falls_back_to_straight_line(hist, why):
 
 
 def test_expected_spend_by_hand():
-    w = [7 / 9] * 5 + [14 / 9] * 2
+    w = spread.by_weekday([7 / 9] * 5 + [14 / 9] * 2)
     mon, sun = D(2024, 3, 4), D(2024, 3, 10)
     # one week, budget 900: Monday gets 900 x 0.7778 / 7 = 100, the weekend 900 x 3.1111 / 7 = 400
     assert spread.expected(900, w, mon, sun, mon, mon) == pytest.approx(100.0)
     assert spread.expected(900, w, mon, sun, D(2024, 3, 9), sun) == pytest.approx(400.0)
     # straight line: Monday = 900 / 7
-    assert spread.expected(900, spread.FLAT, mon, sun, mon, mon) == pytest.approx(900 / 7)
+    assert spread.expected(900, spread.flat, mon, sun, mon, mon) == pytest.approx(900 / 7)
     # days outside the campaign get nothing; the whole campaign gets the whole budget
     assert spread.expected(900, w, mon, sun, D(2024, 3, 11), D(2024, 3, 20)) == 0
     assert spread.expected(900, w, mon, sun, D(2024, 1, 1), D(2024, 12, 31)) == pytest.approx(900.0)
 
 
 def test_zero_weight_days_fall_back_to_days():
-    w = [0.0] + [7 / 6] * 6  # Mondays never spent
+    w = spread.by_weekday([0.0] + [7 / 6] * 6)  # Mondays never spent
     mon = D(2024, 3, 4)
     assert spread.expected(50, w, mon, mon, mon, mon) == 50.0
 
@@ -101,7 +101,7 @@ def test_weekly_budget_follows_the_method_and_still_adds_up(two_weeks):
 
 def test_unknown_method_is_refused(two_weeks):
     conn, c = two_weeks
-    with pytest.raises(ValueError, match="straight_line, weekday"):
+    with pytest.raises(ValueError, match="straight_line, weekday, last_year"):
         pacing.campaign_pacing(conn, c, method="monthly")
 
 
@@ -131,15 +131,19 @@ def test_backtest_by_hand(completed):
 
 
 def test_recommend_needs_a_clear_gain():
-    def row(ch, method, pct):
-        return {"channel": ch, "method": method, "false_alarm_pct": pct}
-    rows = [row("tiktok", "straight_line", 60.0), row("tiktok", "weekday", 55.0),
-            row("meta_other", "straight_line", 24.0), row("meta_other", "weekday", 20.0)]
-    assert backtest.recommend(rows) == {"tiktok": "weekday", "meta_other": "straight_line"}
+    def rows(ch, straight, weekday, last_year):
+        return [{"channel": ch, "method": m, "false_alarm_pct": pct}
+                for m, pct in (("straight_line", straight), ("weekday", weekday), ("last_year", last_year))]
+    # the best method must beat the straight line by 5 points; a tie goes to the straight line
+    got = backtest.recommend(rows("tiktok", 60.0, 55.0, 58.0) + rows("meta_other", 24.0, 20.0, 30.0)
+                             + rows("google_video", 50.0, 44.0, 38.0) + rows("google_display", 10.0, 10.0, 10.0))
+    assert got == {"tiktok": "weekday", "meta_other": "straight_line", "google_video": "last_year",
+                   "google_display": "straight_line"}
 
 
 def test_flag_rates_by_hand(conn):
-    """Synthetic: no history (so the weekday method falls back to the straight line and scores the same),
+    """Synthetic: no history (so the weekday and last-year methods fall back to the straight line and
+    score the same),
     a 14-day campaign Mon 4 to Sun 17 March that spends 60 a day in week 1 and 140 a day in week 2 (1,400).
     Day k expects k/14 of the total; actual share after day k (k >= 7) is (420 + 140(k-7)) / 1,400.
     Tapered band on day k = 10 x sqrt(14 / k).
@@ -168,7 +172,7 @@ def test_flag_rates_by_hand(conn):
             r["overspend_caught_pct"], r["underspend_caught_pct"]) for r in backtest.flag_rates(conn, "acme")]
     per_method = [("fixed", "7-13", 7, 71.4, 28.6, 100.0), ("fixed", "14-20", 1, 0.0, 100.0, 100.0),
                   ("tapered", "7-13", 7, 57.1, 28.6, 100.0), ("tapered", "14-20", 1, 0.0, 100.0, 100.0)]
-    assert got == [(m, *row) for m in ("straight_line", "weekday") for row in per_method]
+    assert got == [(m, *row) for m in ("last_year", "straight_line", "weekday") for row in per_method]
 
 
 def test_pace_band_by_hand():
@@ -190,3 +194,58 @@ def test_tapered_band_in_campaign_pacing(two_weeks):
     # a pace of 85% on the same day: behind under the fixed band, on pace under the tapered one
     assert pacing.pace_flag(85.0, pacing.pace_band("fixed", 5, 14)) == "behind plan"
     assert pacing.pace_flag(85.0, pacing.pace_band("tapered", 5, 14)) == "on pace"
+
+
+# Same days last year. Synthetic: a 28-day campaign Mon 4 March to Sun 31 March 2024; 52 weeks
+# earlier is Mon 6 March to Sun 2 April 2023 (364 days back, so Monday lines up with Monday).
+# Last year the channel spent 50 a day in its first two weeks and 150 a day in the last two:
+# 14 x 50 + 14 x 150 = 2,800.
+
+def ramp_last_year() -> dict[dt.date, float]:
+    first = D(2023, 3, 6)
+    return {first + dt.timedelta(days=i): (50.0 if i < 14 else 150.0) for i in range(28)}
+
+
+def test_last_year_profile_by_hand():
+    profile, reason = spread.last_year_profile(ramp_last_year(), D(2024, 3, 4), D(2024, 3, 31))
+    assert reason is None
+    assert (profile(D(2024, 3, 4)), profile(D(2024, 3, 31))) == (50.0, 150.0)
+    # budget 4,000: after two weeks last year had spent 700 of 2,800 = 25%, so 1,000 is expected,
+    # where the straight line expects half, 2,000
+    assert spread.expected(4000, profile, D(2024, 3, 4), D(2024, 3, 31), D(2024, 3, 4), D(2024, 3, 17)) == 1000.0
+    # day 21: 700 + 7 x 150 = 1,750 of 2,800 = 62.5% -> 2,500
+    assert spread.expected(4000, profile, D(2024, 3, 4), D(2024, 3, 31), D(2024, 3, 4), D(2024, 3, 24)) == 2500.0
+
+
+@pytest.mark.parametrize("drop,why", [
+    (D(2023, 3, 20), "no data for 1 of 28 days 52 weeks earlier"),
+    (None, "no spend on the same days"),
+])
+def test_last_year_falls_back_when_the_year_before_is_missing_or_empty(drop, why):
+    hist = ramp_last_year()
+    if drop:
+        del hist[drop]
+    else:
+        hist = {d: 0.0 for d in hist}
+    profile, reason = spread.last_year_profile(hist, D(2024, 3, 4), D(2024, 3, 31))
+    assert profile is spread.flat and why in reason
+
+
+def test_last_year_method_in_campaign_pacing(conn):
+    """Same ramp last year; this year the campaign (budget 4,000) spends 70 a day for 14 days = 980."""
+    lines = ["date,channel,spend,impressions,clicks,currency"]
+    lines += [f"{d},tiktok,{s:.2f},1000,10,USD" for d, s in ramp_last_year().items()]
+    lines += [f"{D(2024, 3, 4) + dt.timedelta(days=i)},tiktok,70.00,1000,10,USD" for i in range(14)]
+    importer.import_file(conn, "ly.csv", "\n".join(lines).encode(), account="acme")
+    cid = plan.create_campaign(conn, account="acme", name="TikTok March", channel="tiktok", budget=4000,
+                               start_date="2024-03-04", end_date="2024-03-31", owner="A", status="active")
+    c = plan.get_campaign(conn, cid)
+    ly = pacing.campaign_pacing(conn, c, as_of=D(2024, 3, 17), method="last_year")
+    # 980 / 1,000 = 98% -> on pace; the straight line expects 2,000 and calls it 49%, behind plan
+    assert (ly["expected_to_date"], ly["pace_pct"], ly["flag"], ly["method_note"]) == (1000.0, 98.0, "on pace", None)
+    sl = pacing.campaign_pacing(conn, c, as_of=D(2024, 3, 17))
+    assert (sl["expected_to_date"], sl["pace_pct"], sl["flag"]) == (2000.0, 49.0, "behind plan")
+    # weekly budgets follow last year's shape and still add up: 500, 500, 1,500, 1,500
+    weeks = {r["week"]: r["budget"] for r in pacing.weekly_spend_vs_budget(conn, "acme", method="last_year")
+             if r["week"].startswith("2024")}
+    assert weeks == {"2024-W10": 500.0, "2024-W11": 500.0, "2024-W12": 1500.0, "2024-W13": 1500.0}

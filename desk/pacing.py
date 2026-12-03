@@ -1,7 +1,8 @@
 """Spend against budget: per campaign to date, and per channel and ISO week.
 
 How a budget is spread over a campaign's days is chosen by `method` (see spread.py):
-straight line (every day equal) or weekday-weighted from the channel's history.
+straight line (every day equal), weekday-weighted from the channel's last 8 weeks, or shaped
+like the same days 52 weeks earlier.
 A week's budget for a channel is the sum, over its campaigns, of the budget expected
 for the campaign days inside that week. Weeks are ISO weeks, Monday to Sunday, named like
 2024-W01; the ISO year can differ from the calendar year at a year end
@@ -68,7 +69,7 @@ def last_data_date(conn: sqlite3.Connection, account: str) -> dt.date | None:
 def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = None,
                     method: str = "straight_line", band_rule: str = "fixed") -> dict:
     """Where a campaign stands on `as_of` (default: the account's last day with data)."""
-    weights, method_note = spread.campaign_weights(conn, c, method)
+    profile, method_note = spread.campaign_profile(conn, c, method)
     as_of = as_of or last_data_date(conn, c["account"]) or dt.date.today()
     start, end = dt.date.fromisoformat(c["start_date"]), dt.date.fromisoformat(c["end_date"])
     total_days = (end - start).days + 1
@@ -81,7 +82,7 @@ def campaign_pacing(conn: sqlite3.Connection, c: dict, as_of: dt.date | None = N
         (c["account"], c["channel"], c["start_date"], upto.isoformat()),
     ).fetchone()
     spend = round(spend, 2)
-    expected = round(spread.expected(c["budget"], weights, start, end, start, upto), 2)
+    expected = round(spread.expected(c["budget"], profile, start, end, start, upto), 2)
     out = {
         "campaign_id": c["id"], "name": c["name"], "channel": c["channel"], "status": c["status"],
         "owner": c["owner"], "utm_campaign": c["utm_campaign"], "start_date": c["start_date"], "end_date": c["end_date"],
@@ -131,13 +132,13 @@ def weekly_spend_vs_budget(conn: sqlite3.Connection, account: str, channel: str 
         c["data_days"].add(r["date"])
     for camp in campaigns:
         start, end = dt.date.fromisoformat(camp["start_date"]), dt.date.fromisoformat(camp["end_date"])
-        weights, _ = spread.campaign_weights(conn, camp, method)
+        profile, _ = spread.campaign_profile(conn, camp, method)
         monday = week_monday(start)
         while monday <= end:
             sunday = monday + dt.timedelta(days=6)
             days = overlap_days(start, end, monday, sunday)
             c = cell(monday, camp["channel"])
-            c["budget"] += spread.expected(camp["budget"], weights, start, end, monday, sunday)
+            c["budget"] += spread.expected(camp["budget"], profile, start, end, monday, sunday)
             c["plan_days"] += days
             monday += dt.timedelta(days=7)
 

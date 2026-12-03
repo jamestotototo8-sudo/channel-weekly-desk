@@ -1,27 +1,50 @@
 """How a campaign budget is expected to be spent over its days.
 
-Two methods:
+A spread method gives each campaign day a weight; the budget expected for a set of days is
+    budget x (sum of their weights / sum of the campaign's weights).
+Three methods:
 
-* straight_line: every campaign day gets the same share of the budget.
-  Right when the channel spends evenly through the week, or when there is no history.
-* weekday: each day gets a weight from the channel's own recent history,
+* straight_line: every day weighs 1, so budget to date = budget x days elapsed / campaign days.
+  Right when the channel spends evenly, or when there is no history.
+* weekday: each weekday's weight comes from the channel's own recent history,
       weight(weekday) = share of the look-back spend that fell on that weekday x 7,
-  so a weekday with average spend has weight 1.0. Right when the channel reliably
-  spends more on some days (weekend-heavy social, weekday-heavy search), because the
-  straight line would then call a normal Monday "ahead of plan".
+  so a weekday with average spend has weight 1.0. Right when the channel reliably spends
+  more on some days of the week (weekend-heavy social, weekday-heavy search).
+* last_year: each day weighs what the channel spent on the same day 52 weeks (364 days)
+  earlier, so Monday lines up with Monday. It carries the within-month and seasonal shape
+  (month-end pushes, the November ramp-up) that the other two cannot. Right when the channel
+  ran a similar flight a year ago; it needs a full year of history and copies last year's
+  one-off days along with its pattern.
 
-Expected spend for a set of days = budget x (sum of their weights / sum of the
-campaign's weights). With all weights 1 that is budget x days / campaign days.
+Each method falls back to the straight line, with the reason, when its history is missing.
 """
 from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+from typing import Callable
 
-METHODS = ("straight_line", "weekday")
-LOOKBACK_DAYS = 56          # 8 weeks before the campaign starts
+Profile = Callable[[dt.date], float]  # weight of one campaign day
+
+METHODS = ("straight_line", "weekday", "last_year")
+LOOKBACK_DAYS = 56          # weekday method: 8 weeks before the campaign starts
 MIN_WEEKS_PER_WEEKDAY = 4   # each weekday needs this many days with data in the look-back
+YEAR_AGO = dt.timedelta(days=364)  # 52 weeks: the same weekday a year earlier
 FLAT = [1.0] * 7
+
+
+def flat(day: dt.date) -> float:
+    return 1.0
+
+
+def by_weekday(weights: list[float]) -> Profile:
+    """Profile from seven Monday-first weights."""
+    return lambda day: weights[day.weekday()]
+
+
+def days(start: dt.date, end: dt.date):
+    for i in range((end - start).days + 1):
+        yield start + dt.timedelta(days=i)
 
 
 def weekday_weights(daily_spend: dict[dt.date, float]) -> tuple[list[float], str | None]:
@@ -41,34 +64,51 @@ def weekday_weights(daily_spend: dict[dt.date, float]) -> tuple[list[float], str
     return [a / sum(avg) * 7 for a in avg], None
 
 
-def history_weights(conn: sqlite3.Connection, account: str, channel: str, start: dt.date,
-                    lookback_days: int = LOOKBACK_DAYS) -> tuple[list[float], str | None]:
-    """Weekday weights from the `lookback_days` before `start` (the campaign never sees its own spend)."""
+def last_year_profile(daily_spend: dict[dt.date, float], start: dt.date,
+                      end: dt.date) -> tuple[Profile, str | None]:
+    """Profile for the campaign start..end from {date: spend} of the same channel 52 weeks earlier.
+    Every one of those earlier days must have a row (a day with no row is unknown, not zero)."""
+    earlier = [d - YEAR_AGO for d in days(start, end)]
+    missing = sum(d not in daily_spend for d in earlier)
+    if missing:
+        return flat, (f"no data for {missing} of {len(earlier)} days 52 weeks earlier; "
+                      "straight line used")
+    if sum(daily_spend[d] for d in earlier) <= 0:
+        return flat, "no spend on the same days 52 weeks earlier; straight line used"
+    return (lambda day: daily_spend[day - YEAR_AGO]), None
+
+
+def _channel_spend(conn: sqlite3.Connection, account: str, channel: str,
+                   first: dt.date, last: dt.date) -> dict[dt.date, float]:
     rows = conn.execute(
-        "SELECT date, spend FROM channel_daily WHERE account = ? AND channel = ? AND date >= ? AND date < ?",
-        (account, channel, (start - dt.timedelta(days=lookback_days)).isoformat(), start.isoformat()))
-    return weekday_weights({dt.date.fromisoformat(d): s for d, s in rows})
+        "SELECT date, spend FROM channel_daily WHERE account = ? AND channel = ? AND date BETWEEN ? AND ?",
+        (account, channel, first.isoformat(), last.isoformat()))
+    return {dt.date.fromisoformat(d): s for d, s in rows}
 
 
-def campaign_weights(conn: sqlite3.Connection, c: dict, method: str) -> tuple[list[float], str | None]:
+def campaign_profile(conn: sqlite3.Connection, c: dict, method: str) -> tuple[Profile, str | None]:
+    """The day weights for campaign `c` under `method`, and why the straight line was used instead
+    (None when the method had the history it needs). Only spend before the campaign is read."""
     if method not in METHODS:
         raise ValueError(f"pacing method must be one of: {', '.join(METHODS)}")
-    if method == "straight_line":
-        return FLAT, None
-    return history_weights(conn, c["account"], c["channel"], dt.date.fromisoformat(c["start_date"]))
+    start, end = dt.date.fromisoformat(c["start_date"]), dt.date.fromisoformat(c["end_date"])
+    if method == "weekday":
+        history = _channel_spend(conn, c["account"], c["channel"],
+                                 start - dt.timedelta(days=LOOKBACK_DAYS), start - dt.timedelta(days=1))
+        weights, note = weekday_weights(history)
+        return by_weekday(weights), note
+    if method == "last_year":
+        return last_year_profile(
+            _channel_spend(conn, c["account"], c["channel"], start - YEAR_AGO, end - YEAR_AGO), start, end)
+    return flat, None
 
 
-def days(start: dt.date, end: dt.date):
-    for i in range((end - start).days + 1):
-        yield start + dt.timedelta(days=i)
-
-
-def expected(budget: float, weights: list[float], start: dt.date, end: dt.date,
+def expected(budget: float, profile: Profile, start: dt.date, end: dt.date,
              upto_from: dt.date, upto_to: dt.date) -> float:
     """Budget expected for the days upto_from..upto_to that fall inside the campaign start..end."""
-    total = sum(weights[d.weekday()] for d in days(start, end))
-    if total <= 0:  # every campaign day falls on weekdays that never spent: fall back to days
-        weights, total = FLAT, (end - start).days + 1
+    total = sum(profile(d) for d in days(start, end))
+    if total <= 0:  # every campaign day has zero weight: fall back to counting days
+        profile, total = flat, (end - start).days + 1
     lo, hi = max(start, upto_from), min(end, upto_to)
-    part = sum(weights[d.weekday()] for d in days(lo, hi)) if lo <= hi else 0.0
+    part = sum(profile(d) for d in days(lo, hi)) if lo <= hi else 0.0
     return budget * part / total

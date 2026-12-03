@@ -12,9 +12,11 @@ share spent to date.
 * caught = in a replay of the same campaign that ended 20% over (or under) its budget, with the
   same day-to-day shape, a day the flag says ahead (or behind).
 
-compare_methods: which spread method raises fewer false alarms, per channel. The weekday
-method is recommended only when it cuts false-alarm days by at least MIN_GAIN_PP percentage
-points; a smaller gain is within noise, and the straight line is easier to explain.
+compare_methods: which spread method raises fewer false alarms, per channel. A method other
+than the straight line is recommended only when it cuts false-alarm days by at least MIN_GAIN_PP
+percentage points; a smaller gain is within noise, and the straight line is easier to explain.
+A method that lacked history for a campaign falls back to the straight line for it and scores
+the same; the fall-back count is reported so the comparison can be read with that in mind.
 flag_rates: false alarms and caught over/underspends by band rule and how far into the
 campaign the check is made.
 """
@@ -47,14 +49,14 @@ def judged_days(conn: sqlite3.Connection, c: dict, method: str) -> tuple[list[di
     total = sum(s for _, s in daily)
     if total <= 0:
         return None
-    weights, note = spread.campaign_weights(conn, c, method)
+    profile, note = spread.campaign_profile(conn, c, method)
     start, end = daily[0][0], daily[-1][0]
     out, cum = [], 0.0
     for i, (day, s) in enumerate(daily, start=1):
         cum += s
         if i >= FIRST_JUDGED_DAY:
             out.append({"day": i, "days_total": len(daily), "actual_share": cum / total,
-                        "expected_share": spread.expected(1.0, weights, start, end, start, day)})
+                        "expected_share": spread.expected(1.0, profile, start, end, start, day)})
     return out, note is not None
 
 
@@ -94,7 +96,7 @@ def compare_methods(conn: sqlite3.Connection, account: str) -> list[dict]:
             if n else None,
             "false_alarm_days": alarms,
             "false_alarm_pct": round(alarms / n * 100, 1) if n else None,
-            "fell_back_to_straight_line": a["fallbacks"] if method == "weekday" else 0,
+            "fell_back_to_straight_line": a["fallbacks"],
         })
     return out
 
@@ -130,15 +132,13 @@ def flag_rates(conn: sqlite3.Connection, account: str) -> list[dict]:
 
 
 def recommend(rows: list[dict]) -> dict[str, str]:
-    """Per channel: 'weekday' if it has at least MIN_GAIN_PP fewer false-alarm days (as % of days judged)."""
-    by_ch: dict[str, dict[str, dict]] = defaultdict(dict)
+    """Per channel: the method with the fewest false-alarm days (as % of days judged), if that is at
+    least MIN_GAIN_PP below the straight line; otherwise the straight line."""
+    by_ch: dict[str, dict[str, float]] = defaultdict(dict)
     for r in rows:
-        by_ch[r["channel"]][r["method"]] = r
+        by_ch[r["channel"]][r["method"]] = r["false_alarm_pct"] or 0
     out = {}
-    for ch, m in by_ch.items():
-        gain = (m["straight_line"]["false_alarm_pct"] or 0) - (m["weekday"]["false_alarm_pct"] or 0)
-        if gain >= MIN_GAIN_PP:
-            out[ch] = "weekday"
-        else:
-            out[ch] = "straight_line"
+    for ch, pct in by_ch.items():
+        best = min(pct, key=lambda m: (pct[m], m != "straight_line"))
+        out[ch] = best if pct["straight_line"] - pct[best] >= MIN_GAIN_PP else "straight_line"
     return out
