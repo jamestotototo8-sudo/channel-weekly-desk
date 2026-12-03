@@ -1,0 +1,42 @@
+# Write data/sample/messy_meta_export.csv: real sample rows in a Meta Ads Manager-like
+# layout, with a few deliberate errors so the importer's checks can be seen working.
+# 
+# The rows are brand-ac9965a4's meta_facebook and meta_instagram days from
+# 2023-12-25 to 2024-01-07 (real values). Alterations, all listed in the file header:
+#   * 2024-01-03 instagram: spend made negative
+#   * 2024-01-04 facebook: clicks replaced by 'n/a'
+#   * 2024-01-05 instagram: currency changed to GBP
+#   * 2024-01-06 facebook: link clicks set above impressions
+#   * 2024-01-02 facebook: the line appears twice (exact duplicate)
+#   * a 'Total' line at the end, as Ads Manager adds
+Reporting starts,Platform,Currency,Amount spent (USD),Impressions,Link clicks
+2023-12-25,facebook,USD,"$10,528.19","1,209,027",15562
+2023-12-25,instagram,USD,"$1,234.83","179,852",957
+2023-12-26,facebook,USD,"$9,743.55","1,092,664",13739
+2023-12-26,instagram,USD,"$1,190.74","137,003",783
+2023-12-27,facebook,USD,"$8,844.57","959,702",12634
+2023-12-27,instagram,USD,$696.06,"60,440",380
+2023-12-28,facebook,USD,"$8,688.15","921,800",12633
+2023-12-28,instagram,USD,$770.93,"68,949",444
+2023-12-29,facebook,USD,"$8,585.11","911,202",12175
+2023-12-29,instagram,USD,$660.27,"52,277",293
+2023-12-30,facebook,USD,"$8,184.86","857,518",13070
+2023-12-30,instagram,USD,$440.07,"39,367",180
+2023-12-31,facebook,USD,"$8,937.26","1,083,463",15685
+2023-12-31,instagram,USD,$467.74,"50,685",249
+2024-01-01,facebook,USD,"$8,539.40","1,463,250",18917
+2024-01-01,instagram,USD,$429.79,"69,098",324
+2024-01-02,facebook,USD,"$8,661.93","1,381,766",17933
+2024-01-02,facebook,USD,"$8,661.93","1,381,766",17933
+2024-01-02,instagram,USD,$393.97,"54,290",292
+2024-01-03,facebook,USD,"$9,088.65","1,265,651",17170
+2024-01-03,instagram,USD,-341.25,"41,467",190
+2024-01-04,facebook,USD,"$9,403.72","1,223,594",n/a
+2024-01-04,instagram,USD,$415.61,"50,388",249
+2024-01-05,facebook,USD,"$9,200.63","1,178,922",16163
+2024-01-05,instagram,GBP,$420.50,"45,911",295
+2024-01-06,facebook,USD,"$9,213.31","1,207,327",1207337
+2024-01-06,instagram,USD,$403.39,"41,093",220
+2024-01-07,facebook,USD,"$9,778.29","1,305,931",17223
+2024-01-07,instagram,USD,$421.51,"50,512",310
+Total,,USD,"$135,684.28",,
