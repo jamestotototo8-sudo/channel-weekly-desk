@@ -57,7 +57,8 @@ const AXIS = {
 };
 
 // Weekly x axis: two years of ISO week names do not fit, so a week is labelled only when it is the
-// first week starting in a new month (every third month past a year of weeks), as "Mar" or "Jan 2023".
+// first week starting in a new month (every third month past a year of weeks), as "Mar", with the
+// year on January ("Jan 2023").
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function isoWeekMonday(week) {
@@ -71,20 +72,46 @@ function weekAxis(weeks) {
   const label = weeks.map((w, i) => {
     const m = isoWeekMonday(w), prev = i ? isoWeekMonday(weeks[i - 1]) : null;
     if ((prev && prev.getUTCMonth() === m.getUTCMonth()) || m.getUTCMonth() % step) return "";
-    return m.getUTCMonth() === 0 || !prev ? `${MONTHS[m.getUTCMonth()]} ${m.getUTCFullYear()}` : MONTHS[m.getUTCMonth()];
+    return m.getUTCMonth() === 0 ? `${MONTHS[0]} ${m.getUTCFullYear()}` : MONTHS[m.getUTCMonth()];
   });
+  const first = label.findIndex((l) => l);  // no January in view: give the first label its year
+  if (first >= 0 && !label.some((l) => l.startsWith("Jan"))) label[first] += ` ${isoWeekMonday(weeks[first]).getUTCFullYear()}`;
   return { type: "category", data: weeks, ...AXIS,
     axisTick: { alignWithLabel: true, interval: (i) => label[i] !== "" },
     axisLabel: { color: TEXT2, interval: (i) => label[i] !== "", formatter: (_, i) => label[i] } };
 }
 
 // ------------------------------------------------------------------ setup
+// The filters live in the address bar, so a view can be bookmarked or sent as a link.
+const URL_KEYS = ["account", "channel", "week", "method", "band", "compare"];
+
+function readUrl(accounts) {
+  const p = new URLSearchParams(location.search);
+  const allowed = { account: accounts.map((a) => a.key), channel: state.defs.channels, method: state.defs.pacing_methods,
+    band: state.defs.band_rules, compare: state.defs.comparisons };
+  const ignored = [];
+  for (const k of URL_KEYS) {
+    const v = p.get(k);
+    if (!v) continue;
+    if (k === "week" ? /^\d{4}-W\d{2}$/.test(v) : allowed[k].includes(v)) state[k] = v;
+    else ignored.push(`${k}=${v}`);
+  }
+  return ignored;
+}
+
+function writeUrl() {
+  const p = new URLSearchParams();
+  for (const k of URL_KEYS) if (state[k]) p.set(k, state[k]);
+  history.replaceState(null, "", `?${p}`);
+}
+
 async function init() {
   state.defs = await api("/api/definitions");
   const accounts = await api("/api/accounts");
   $("account").innerHTML = accounts.map((a) => `<option value="${esc(a.key)}">${esc(a.label)}</option>`).join("");
   state.account = accounts.find((a) => a.key === "brand-ac9965a4")?.key || accounts[0].key;
-  $("account").value = state.account;
+  const ignored = readUrl(accounts);
+  for (const k of ["account", "method", "band", "compare"]) $(k).value = state[k];
   const chOpts = state.defs.channels.map((c) => `<option value="${c}">${c}</option>`).join("");
   $("channel").innerHTML += chOpts;
   $("campaign-channel").innerHTML = chOpts;
@@ -105,6 +132,7 @@ async function init() {
   $("utm-form").onsubmit = buildUtm;
   $("utm-check").onsubmit = checkUtm;
   await refresh();
+  if (ignored.length) $("status").innerHTML = `<span class="error">Link settings not recognised and ignored: ${esc(ignored.join(", "))}.</span>`;
 }
 
 async function refresh() {
@@ -142,7 +170,12 @@ async function refresh() {
     renderMethods(methods);
     renderImports(imports);
     $("status").textContent = "";
+    writeUrl();
   } catch (e) {
+    if (state.week) {  // e.g. a linked week this account has no data for: show all weeks and say why
+      state.week = "";
+      await refresh();
+    }
     $("status").innerHTML = `<span class="error">${esc(e.message)}</span>`;
   }
 }

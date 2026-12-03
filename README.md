@@ -210,7 +210,7 @@ about a problem a week later than chase false ones.
 
 ![Back-test table on the page: false alarms and caught over- and underspends by spread method, band rule and days into the campaign](docs/pace-bands.png)
 
-![Campaign edit form with its change log, and the back-test table comparing the budget spread methods per channel](docs/plan-and-pacing.png)
+![Back-test table on the page for brand-ac9965a4: the four budget spread methods per channel, with the seasonal rule recommended for Google paid search only](docs/spread-backtest.png)
 
 **Timing** (median of repeated runs, Python 3.12 on an Apple Silicon Mac; varies by machine):
 
@@ -242,7 +242,10 @@ also filters, from the keyboard too); open "Numbers behind the chart" under any 
 `data/sample/messy_meta_export.csv` to see the reconciliation, download the rejected rows, and
 undo the import from the history table; build a UTM link for a planned campaign; download the
 weekly report, compared with the week before or the 4-week average, as CSV or .xlsx, or open it
-as a printable page (print or save as PDF from the browser).
+as a printable page (print or save as PDF from the browser). The address bar keeps the filters, so
+a view can be bookmarked or sent as a link, for example
+`http://127.0.0.1:8000/?account=brand-cea862c0&channel=meta_facebook&week=2023-W47&method=seasonal&band=tapered`;
+a setting the page does not recognise is ignored and named above the charts.
 
 Other commands:
 

@@ -30,3 +30,4 @@ jobs:
           test -s /tmp/report.xlsx
           curl -fsS "http://127.0.0.1:8123/report/print?account=brand-ac9965a4&band=tapered" | grep -q "pace band: tapered"
           curl -fsS "http://127.0.0.1:8123/api/campaigns?account=brand-ac9965a4&method=last_year" | grep -q "52 weeks earlier"
+          curl -fsS "http://127.0.0.1:8123/api/pacing-methods?account=brand-ac9965a4" | grep -q '"google_paid_search":"seasonal"'
