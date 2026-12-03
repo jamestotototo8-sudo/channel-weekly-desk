@@ -183,14 +183,14 @@ def test_band_rule_changes_flags_not_pace(client):
 def test_pacing_methods_backtest_endpoint(client):
     body = client.get("/api/pacing-methods", params={"account": ACC}).json()
     methods = {(r["channel"], r["method"]) for r in body["rows"]}
-    assert {m for ch, m in methods if ch == "tiktok"} == {"straight_line", "weekday", "last_year"}
+    assert {m for ch, m in methods if ch == "tiktok"} == {"straight_line", "weekday", "last_year", "seasonal"}
     assert set(body["recommended"]) == {r["channel"] for r in body["rows"]}
     # the sample has two years per brand: campaigns in the first year have no year-earlier data
     by_method = {r["method"]: r for r in body["rows"] if r["channel"] == "google_paid_search"}
     assert 0 < by_method["last_year"]["fell_back_to_straight_line"] < by_method["last_year"]["campaigns"]
     assert by_method["straight_line"]["fell_back_to_straight_line"] == 0
     # every judged day appears once in the flag-rate split, per method and band rule
-    for method in ("straight_line", "weekday", "last_year"):
+    for method in ("straight_line", "weekday", "last_year", "seasonal"):
         for band in ("fixed", "tapered"):
             assert (sum(r["days_judged"] for r in body["flag_rates"] if (r["method"], r["band_rule"]) == (method, band))
                     == sum(r["days_judged"] for r in body["rows"] if r["method"] == method))

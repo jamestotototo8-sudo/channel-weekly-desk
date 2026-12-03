@@ -2,7 +2,7 @@
 
 A spread method gives each campaign day a weight; the budget expected for a set of days is
     budget x (sum of their weights / sum of the campaign's weights).
-Three methods:
+Four methods:
 
 * straight_line: every day weighs 1, so budget to date = budget x days elapsed / campaign days.
   Right when the channel spends evenly, or when there is no history.
@@ -17,6 +17,10 @@ Three methods:
   ran a similar flight a year ago; it needs a full year of history and copies last year's
   one-off days along with its pattern.
 
+* seasonal: last_year for a campaign with any day in the November-December peak, the straight
+  line for every other campaign. The back-test (README, Results) found last year's shape cut false
+  alarms in the peak and raised them in other months; this rule keeps only the part that helped.
+
 Each method falls back to the straight line, with the reason, when its history is missing.
 """
 from __future__ import annotations
@@ -27,7 +31,8 @@ from typing import Callable
 
 Profile = Callable[[dt.date], float]  # weight of one campaign day
 
-METHODS = ("straight_line", "weekday", "last_year")
+METHODS = ("straight_line", "weekday", "last_year", "seasonal")
+PEAK_MONTHS = (11, 12)      # seasonal method: November and December
 LOOKBACK_DAYS = 56          # weekday method: 8 weeks before the campaign starts
 MIN_WEEKS_PER_WEEKDAY = 4   # each weekday needs this many days with data in the look-back
 YEAR_AGO = dt.timedelta(days=364)  # 52 weeks: the same weekday a year earlier
@@ -84,6 +89,10 @@ def weekday_weights(daily_spend: dict[dt.date, float]) -> tuple[list[float], str
     return [a / sum(avg) * 7 for a in avg], None
 
 
+def in_peak(start: dt.date, end: dt.date) -> bool:
+    return any(d.month in PEAK_MONTHS for d in days(start, end))
+
+
 def last_year_profile(daily_spend: dict[dt.date, float], start: dt.date,
                       end: dt.date) -> tuple[Profile, str | None]:
     """Profile for the campaign start..end from {date: spend} of the same channel a year earlier
@@ -120,7 +129,9 @@ def campaign_profile(conn: sqlite3.Connection, c: dict, method: str) -> tuple[Pr
                                  start - dt.timedelta(days=LOOKBACK_DAYS), start - dt.timedelta(days=1))
         weights, note = weekday_weights(history)
         return by_weekday(weights), note
-    if method == "last_year":
+    if method == "seasonal" and not in_peak(start, end):
+        return flat, None
+    if method in ("last_year", "seasonal"):
         shift = year_ago_shift(start, end)
         return last_year_profile(
             _channel_spend(conn, c["account"], c["channel"], start - shift, end - shift), start, end)

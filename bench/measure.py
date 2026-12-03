@@ -11,7 +11,7 @@ Sections:
    from the correct figure, per metric, on each account.
 3. Withheld metric cells: share of channel-week cells where a metric is not computable, and why.
 4. Pacing back-test on the completed illustrative monthly campaigns: straight line vs
-   weekday-weighted vs same-days-last-year spread (false-alarm days, mean error; all campaigns,
+   weekday-weighted vs same-days-last-year vs seasonal spread (false-alarm days, mean error; all campaigns,
    then like for like where a year earlier is in the sample), and fixed vs tapered pace band
    (false alarms against caught over/underspends, by how far into the campaign).
 5. Timing: sample load throughput and API latency through the FastAPI TestClient.
@@ -140,7 +140,7 @@ def spread_backtest() -> str:
             + md_table(["account", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], shapes) + "\n\n"
             + md_table(["account", "method", "channels", "campaign-days judged", "mean error (pp)",
                         "false-alarm days", "channels where recommended"], rows)
-            + "\n\nLike for like: only campaigns whose days 52 weeks earlier are all in the sample (so the "
+            + "\n\nLike for like: only campaigns whose days a year earlier are all in the sample (so the "
               "last-year method did not fall back), split by campaign month. Fixed +-10% band.\n\n"
             + md_table(["account", "method", "campaigns", "days judged", "false alarms, all months",
                         "November and December", "other months"], seasonal)

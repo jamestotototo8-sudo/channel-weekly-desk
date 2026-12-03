@@ -74,7 +74,7 @@ week missing) / 270,988 purchases = 29.31 USD blended CPA, as the dashboard tile
 
 A campaign has a budget, a start and an end date. To say whether it is on track mid-way, the
 tool needs an idea of how much *should* have been spent by now. That is the **budget spread**,
-and there are three methods (`desk/spread.py`; the page has a selector):
+and there are four methods (`desk/spread.py`; the page has a selector):
 
 - **Straight line**: every day of the campaign gets the same share.
   budget to date = budget x days elapsed / days in the campaign.
@@ -93,6 +93,9 @@ and there are three methods (`desk/spread.py`; the page has a selector):
   November ramp-up. If any matching day has no data, or last year spent nothing then, it falls
   back to the straight line and says so. In the demo, campaigns in each brand's first year fall
   back, because the sample starts there.
+- **Seasonal**: same days last year for a campaign with any day in November or December, the
+  straight line for every other campaign. It exists because of the back-test below: last year's
+  shape helped in the peak and hurt elsewhere.
 
 Then for every method:
 
@@ -181,6 +184,12 @@ swings within the month. Last year's shape, judged like for like on the campaign
 year of history, raised fewer false alarms in November and December for two brands (for the
 Apparel brand 8% against 33%) but more in other months (for brand-ac9965a4, 53% against 33%):
 outside the season, last year's daily ups and downs are mostly noise that this year does not repeat.
+The seasonal method takes the straight line's result outside November-December and last year's
+inside, so its false-alarm share is a mix of the two: 13.6% for the Apparel brand against 17.6% for
+the straight line, and within 0.3 points of the straight line for the other two. It is the only
+method the back-test recommends on any channel (Google paid search for brand-ac9965a4). Be careful
+with that result: the rule was written after seeing these months, and the Apparel gain comes from
+two campaigns. A fair test needs a third year that played no part in choosing the rule.
 A third to a half of the days judged looked off-pace under every method although every month
 ended on budget. The page splits those false alarms by how far into the campaign the check was made
 (days 7-13, 14-20, 21-27, 28 on). Pace compares totals to date, and early in a month those totals
@@ -357,6 +366,7 @@ judged against, for example "120.0% (+-21.0%)" on day 7 of a 31-day campaign und
   whether it would.
 - *Why not always use last year?* It needs a full year of history, and it copies last year's
   one-off days. On this data it helped in the November and December peak and hurt in the other
-  months, so it is worth choosing for a seasonal flight, not as a default.
+  months, so it is worth choosing for a seasonal flight, not as a default. The seasonal method
+  does exactly that choice for you, by calendar month.
 - *What would change with real attribution?* If an export has per-channel `conversions` and
   `conversion_value` columns, the same code shows channel conversion rate, CPA and ROAS.

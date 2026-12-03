@@ -245,6 +245,9 @@ def test_last_year_method_in_campaign_pacing(conn):
     assert (ly["expected_to_date"], ly["pace_pct"], ly["flag"], ly["method_note"]) == (1000.0, 98.0, "on pace", None)
     sl = pacing.campaign_pacing(conn, c, as_of=D(2024, 3, 17))
     assert (sl["expected_to_date"], sl["pace_pct"], sl["flag"]) == (2000.0, 49.0, "behind plan")
+    # the seasonal method uses last year's shape only in November and December: March is a straight line
+    se = pacing.campaign_pacing(conn, c, as_of=D(2024, 3, 17), method="seasonal")
+    assert (se["expected_to_date"], se["flag"], se["method_note"]) == (2000.0, "behind plan", None)
     # weekly budgets follow last year's shape and still add up: 500, 500, 1,500, 1,500
     weeks = {r["week"]: r["budget"] for r in pacing.weekly_spend_vs_budget(conn, "acme", method="last_year")
              if r["week"].startswith("2024")}
@@ -286,3 +289,29 @@ def test_last_year_profile_reads_last_years_black_friday():
     _, missing = spread.last_year_profile({d: s for d, s in hist.items() if d != D(2023, 10, 27)},
                                           D(2024, 11, 1), D(2024, 11, 30))
     assert "53 weeks earlier" in missing
+
+
+def test_in_peak():
+    assert spread.in_peak(D(2024, 11, 1), D(2024, 11, 30))
+    assert spread.in_peak(D(2024, 10, 15), D(2024, 11, 1))      # one day in November is enough
+    assert spread.in_peak(D(2024, 12, 20), D(2025, 1, 10))
+    assert not spread.in_peak(D(2024, 1, 1), D(2024, 10, 31))
+
+
+def test_seasonal_method_follows_last_year_in_november(conn):
+    """The Black Friday history above in the database; a November 2024 campaign, budget 3,900, that
+    has spent 2,800 by Thursday 28 November. Seasonal = last year's shape here: 2,800 expected, 100%.
+    The straight line expects 3,900 x 28 / 30 = 3,640 and calls 2,800 = 76.9% behind plan."""
+    first = D(2023, 10, 27)
+    lines = ["date,channel,spend,impressions,clicks,currency"]
+    lines += [f"{first + dt.timedelta(days=i)},tiktok,{1000 if first + dt.timedelta(days=i) == D(2023, 11, 24) else 100}.00,"
+              "1000,10,USD" for i in range(30)]
+    lines += [f"{D(2024, 11, 1) + dt.timedelta(days=i)},tiktok,100.00,1000,10,USD" for i in range(28)]
+    importer.import_file(conn, "bf.csv", "\n".join(lines).encode(), account="acme")
+    cid = plan.create_campaign(conn, account="acme", name="TikTok November", channel="tiktok", budget=3900,
+                               start_date="2024-11-01", end_date="2024-11-30", owner="A", status="active")
+    c = plan.get_campaign(conn, cid)
+    se = pacing.campaign_pacing(conn, c, as_of=D(2024, 11, 28), method="seasonal")
+    assert (se["expected_to_date"], se["pace_pct"], se["flag"], se["method_note"]) == (2800.0, 100.0, "on pace", None)
+    sl = pacing.campaign_pacing(conn, c, as_of=D(2024, 11, 28))
+    assert (sl["expected_to_date"], sl["pace_pct"], sl["flag"]) == (3640.0, 76.9, "behind plan")

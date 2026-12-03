@@ -186,6 +186,8 @@ const SPREAD_TEXT = {
   last_year: "Budget to date = each campaign's budget x the channel's spend on the same days 52 weeks earlier " +
     "(53 when that lines up Black Friday) / its spend over the whole campaign period then, so the budget follows last year's shape (straight line where a year " +
     "earlier has no data). ",
+  seasonal: "Budget to date follows the channel's spend on the same days last year for campaigns with any day in " +
+    "November or December, and the straight line (budget x days elapsed / days in the campaign) for all others. ",
 };
 
 function renderWeeklyBudget(d) {
@@ -367,7 +369,8 @@ function renderCampaigns(rows) {
 }
 
 function renderMethods(m) {
-  const label = { straight_line: "Straight line", weekday: "Weekday-weighted", last_year: "Same days last year" };
+  const label = { straight_line: "Straight line", weekday: "Weekday-weighted", last_year: "Same days last year",
+    seasonal: "Seasonal (last year in Nov-Dec)" };
   $("explain-methods").textContent =
     `Back-test on this account's completed campaigns: each budget is set to what the campaign really spent, so a ` +
     `perfect spread would never flag it. From day ${m.first_judged_day} on, a day counts as a false alarm when the pace ` +

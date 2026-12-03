@@ -31,10 +31,11 @@ which numbers can be trusted. Hand-built sheets go wrong in a few predictable wa
   **not computable, with the reason**, never as 0. With this dataset, channel conversion rate,
   CPA and ROAS are withheld and only **blended** figures (all paid spend against all purchases
   and revenue) are shown, labelled as such.
-- Pacing needs an expected spend to date. Three methods: a straight line, weekday weights
-  learned from the channel's previous 8 weeks, and the shape of the channel's spend on the same
-  days 52 weeks earlier. A back-test on completed campaigns shows, per channel, whether either
-  of the last two earns its extra complexity. The on-pace band is either a
+- Pacing needs an expected spend to date. Four methods: a straight line, weekday weights
+  learned from the channel's previous 8 weeks, the shape of the channel's spend on the same
+  days 52 weeks earlier (53 when that lines up Black Friday), and a seasonal rule that uses last
+  year's shape only in November and December. A back-test on completed campaigns shows, per
+  channel, whether any of the last three earns its extra complexity. The on-pace band is either a
   fixed +-10% or a tapered band that is wider early; the back-test weighs false alarms against
   real over- and underspends caught.
 - The weekly report compares with the week before or with the trailing 4-week average.
@@ -131,7 +132,7 @@ cells for all three brands (721, 704 and 372 cells), with the reason "conversion
 recorded for the whole business, not per channel". CTR, CPC and CPM are withheld only where a
 channel had no impressions or no clicks that week (for example 47 of 721 CPC cells for brand-3340d86d).
 
-**Budget spread: three methods.** Each completed illustrative monthly campaign is replayed with
+**Budget spread: four methods.** Each completed illustrative monthly campaign is replayed with
 its budget set to what it really spent, so a perfect spread would never flag it. From day 7 on, a
 "false alarm" is a day whose pace falls outside +-10% of the expected spend to date. Campaigns in
 each brand's first sample year have no data 52 weeks earlier, so the last-year method falls back
@@ -142,29 +143,37 @@ to the straight line for them (the page shows how many).
 | brand-3340d86d | straight line | 3331 | 7.61 | 1547 (46.4%) |
 | brand-3340d86d | weekday-weighted | 3331 | 7.60 | 1559 (46.8%) |
 | brand-3340d86d | same days last year | 3331 | 8.20 | 1609 (48.3%) |
+| brand-3340d86d | seasonal | 3331 | 7.89 | 1549 (46.5%) |
 | brand-ac9965a4 | straight line | 3482 | 7.70 | 1494 (42.9%) |
 | brand-ac9965a4 | weekday-weighted | 3482 | 7.69 | 1499 (43.0%) |
 | brand-ac9965a4 | same days last year | 3482 | 8.58 | 1710 (49.1%) |
+| brand-ac9965a4 | seasonal | 3482 | 7.67 | 1489 (42.8%) |
 | brand-cea862c0 | straight line | 1325 | 6.09 | 435 (32.8%) |
 | brand-cea862c0 | weekday-weighted | 1325 | 6.13 | 444 (33.5%) |
 | brand-cea862c0 | same days last year | 1325 | 6.15 | 430 (32.5%) |
+| brand-cea862c0 | seasonal | 1325 | 5.99 | 423 (31.9%) |
 
-On no channel did either method cut false alarms by the 5 points the tool asks for before
-recommending it, so the page recommends the straight line everywhere. The weekday shape is small
+The weekday and last-year methods never cut false alarms on a channel by the 5 points the tool
+asks for before recommending a method; the seasonal rule did on one channel of brand-ac9965a4, and
+the page recommends the straight line on the other 20. The weekday shape is small
 (brand-3340d86d, the most uneven, spends 9.6% above an average day on Mondays and 9.9% below on
 Thursdays). Last year's shape needs a closer look, so here it is judged like for like, only on the
 campaigns where a year earlier is in the sample:
 
-| account | campaigns | false alarms, straight line | same days last year | of which Nov-Dec: straight line | last year |
-|---|---|---|---|---|---|
-| brand-3340d86d | 58 | 44.8% | 49.3% | 56.0% | 56.6% |
-| brand-ac9965a4 | 56 | 36.4% | 52.2% | 52.2% | 50.4% |
-| brand-cea862c0 | 12 | 17.6% | 15.9% | 32.7% | 8.2% |
+| account | campaigns | false alarms, straight line | same days last year | seasonal | of which Nov-Dec: straight line | last year |
+|---|---|---|---|---|---|---|
+| brand-3340d86d | 58 | 44.8% | 49.3% | 44.9% | 56.0% | 56.6% |
+| brand-ac9965a4 | 56 | 36.4% | 52.2% | 36.1% | 52.2% | 50.4% |
+| brand-cea862c0 | 12 | 17.6% | 15.9% | 13.6% | 32.7% | 8.2% |
 
 Last year's shape helps in the November and December peak for two brands (the Apparel brand
 drops from 33% to 8% false alarms) and hurts in the other months, where last year's daily ups and
 downs were mostly noise that this year does not repeat (brand-ac9965a4: 33% to 53%). It is a
-method for a seasonal flight, not a default. The Apparel figure rests on 12 campaigns.
+method for a seasonal flight, not a default. The seasonal rule (last year in November and
+December, straight line otherwise) keeps only the part that helped: never worse than the straight
+line by more than 0.1 points, and 4 points better for the Apparel brand. Two cautions: the rule was
+chosen after looking at these same months, so this is not an out-of-sample test, and the Apparel
+figure rests on 12 campaigns, of which only 2 (both Meta Facebook) fall in November-December.
 
 The other finding is that a third to a half of the days judged look off-pace even though every
 month landed exactly on budget. Splitting them by how far into the month the check is made shows
@@ -206,12 +215,12 @@ about a problem a week later than chase false ones.
 
 | what | median |
 |---|---|
-| load the sample through the importer | 166.6 ms (86,463 rows/s, 14,401 rows) |
-| `GET /api/dashboard`, all weeks (104) | 71.9 ms |
-| `GET /api/dashboard`, one channel and week | 29.2 ms |
-| `GET /api/report.xlsx` | 54.7 ms |
+| load the sample through the importer | 170.8 ms (84,308 rows/s, 14,401 rows) |
+| `GET /api/dashboard`, all weeks (104) | 69.1 ms |
+| `GET /api/dashboard`, one channel and week | 30.3 ms |
+| `GET /api/report.xlsx` | 54.0 ms |
 
-Tests: `python -m pytest` runs 118 tests, including hand-calculated metric, pacing and report
+Tests: `python -m pytest` runs 126 tests, including hand-calculated metric, pacing and report
 values with the working written in comments.
 
 ## How to run
@@ -226,7 +235,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 Then open http://127.0.0.1:8000/. The first start creates `desk.sqlite3` and loads the sample
 and the illustrative plan (`--reset` starts again, `--port` changes the port).
 
-On the page: pick an account, channel, week, budget spread method (straight line, weekday-weighted or same days last year) and pace band (clicking a channel bar or a week, or its row in the table under the chart,
+On the page: pick an account, channel, week, budget spread method (straight line, weekday-weighted, same days last year or seasonal) and pace band (clicking a channel bar or a week, or its row in the table under the chart,
 also filters, from the keyboard too); open "Numbers behind the chart" under any chart to read its values as a table; compare the spread methods in the back-test table; edit a campaign
 (the allowed fields depend on its status) and read its change log; preview and then import
 `data/sample/messy_meta_export.csv` to see the reconciliation, download the rejected rows, and

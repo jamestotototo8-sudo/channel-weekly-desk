@@ -78,26 +78,32 @@ Weekday weights of all paid spend over the whole sample (1.000 = an average day)
 | brand-3340d86d | straight_line | 8 | 3331 | 7.61 | 1547 (46.4%) | 8 of 8 |
 | brand-3340d86d | weekday | 8 | 3331 | 7.60 | 1559 (46.8%) | 0 of 8 |
 | brand-3340d86d | last_year | 8 | 3331 | 8.20 | 1609 (48.3%) | 0 of 8 |
-| brand-ac9965a4 | straight_line | 8 | 3482 | 7.70 | 1494 (42.9%) | 8 of 8 |
+| brand-3340d86d | seasonal | 8 | 3331 | 7.89 | 1549 (46.5%) | 0 of 8 |
+| brand-ac9965a4 | straight_line | 8 | 3482 | 7.70 | 1494 (42.9%) | 7 of 8 |
 | brand-ac9965a4 | weekday | 8 | 3482 | 7.69 | 1499 (43.0%) | 0 of 8 |
 | brand-ac9965a4 | last_year | 8 | 3482 | 8.58 | 1710 (49.1%) | 0 of 8 |
+| brand-ac9965a4 | seasonal | 8 | 3482 | 7.67 | 1489 (42.8%) | 1 of 8 |
 | brand-cea862c0 | straight_line | 5 | 1325 | 6.09 | 435 (32.8%) | 5 of 5 |
 | brand-cea862c0 | weekday | 5 | 1325 | 6.13 | 444 (33.5%) | 0 of 5 |
 | brand-cea862c0 | last_year | 5 | 1325 | 6.15 | 430 (32.5%) | 0 of 5 |
+| brand-cea862c0 | seasonal | 5 | 1325 | 5.99 | 423 (31.9%) | 0 of 5 |
 
-Like for like: only campaigns whose days 52 weeks earlier are all in the sample (so the last-year method did not fall back), split by campaign month. Fixed +-10% band.
+Like for like: only campaigns whose days a year earlier are all in the sample (so the last-year method did not fall back), split by campaign month. Fixed +-10% band.
 
 | account | method | campaigns | days judged | false alarms, all months | November and December | other months |
 |---|---|---|---|---|---|---|
 | brand-3340d86d | straight_line | 58 | 1369 | 44.8% | 56.0% | 41.0% |
 | brand-3340d86d | weekday | 58 | 1369 | 45.5% | 53.9% | 42.7% |
 | brand-3340d86d | last_year | 58 | 1369 | 49.3% | 56.6% | 46.9% |
+| brand-3340d86d | seasonal | 58 | 1369 | 44.9% | 56.6% | 41.0% |
 | brand-ac9965a4 | straight_line | 56 | 1369 | 36.4% | 52.2% | 32.6% |
 | brand-ac9965a4 | weekday | 56 | 1369 | 36.8% | 53.0% | 32.8% |
 | brand-ac9965a4 | last_year | 56 | 1369 | 52.2% | 50.4% | 52.7% |
+| brand-ac9965a4 | seasonal | 56 | 1369 | 36.1% | 50.4% | 32.6% |
 | brand-cea862c0 | straight_line | 12 | 295 | 17.6% | 32.7% | 14.6% |
 | brand-cea862c0 | weekday | 12 | 295 | 17.3% | 32.7% | 14.2% |
 | brand-cea862c0 | last_year | 12 | 295 | 15.9% | 8.2% | 17.5% |
+| brand-cea862c0 | seasonal | 12 | 295 | 13.6% | 8.2% | 14.6% |
 
 Flag rates by band rule and how far into the campaign the check is made (all channels). Caught = days flagged ahead (behind) in a replay where the campaign ended 20% over (under) budget with the same daily shape. Tapered band = +-10% x sqrt(campaign days / days elapsed).
 
@@ -127,6 +133,14 @@ Flag rates by band rule and how far into the campaign the check is made (all cha
 | brand-3340d86d | last_year | tapered | 14-20 | 952 | 50.4% | 59.3% | 68.4% |
 | brand-3340d86d | last_year | tapered | 21-27 | 952 | 33.2% | 73.7% | 84.5% |
 | brand-3340d86d | last_year | tapered | 28 on | 475 | 3.6% | 94.7% | 100.0% |
+| brand-3340d86d | seasonal | fixed | 7-13 | 952 | 66.4% | 59.0% | 74.4% |
+| brand-3340d86d | seasonal | fixed | 14-20 | 952 | 58.6% | 64.6% | 77.1% |
+| brand-3340d86d | seasonal | fixed | 21-27 | 952 | 35.9% | 74.7% | 89.5% |
+| brand-3340d86d | seasonal | fixed | 28 on | 475 | 3.6% | 95.4% | 100.0% |
+| brand-3340d86d | seasonal | tapered | 7-13 | 952 | 48.2% | 45.6% | 61.6% |
+| brand-3340d86d | seasonal | tapered | 14-20 | 952 | 49.2% | 59.1% | 71.7% |
+| brand-3340d86d | seasonal | tapered | 21-27 | 952 | 31.6% | 72.3% | 87.0% |
+| brand-3340d86d | seasonal | tapered | 28 on | 475 | 3.4% | 94.7% | 100.0% |
 | brand-ac9965a4 | straight_line | fixed | 7-13 | 994 | 66.7% | 56.7% | 76.7% |
 | brand-ac9965a4 | straight_line | fixed | 14-20 | 994 | 53.8% | 66.4% | 81.3% |
 | brand-ac9965a4 | straight_line | fixed | 21-27 | 994 | 28.6% | 79.6% | 90.9% |
@@ -151,6 +165,14 @@ Flag rates by band rule and how far into the campaign the check is made (all cha
 | brand-ac9965a4 | last_year | tapered | 14-20 | 994 | 52.5% | 59.3% | 68.5% |
 | brand-ac9965a4 | last_year | tapered | 21-27 | 994 | 29.7% | 75.7% | 84.3% |
 | brand-ac9965a4 | last_year | tapered | 28 on | 500 | 2.4% | 97.4% | 99.6% |
+| brand-ac9965a4 | seasonal | fixed | 7-13 | 994 | 67.4% | 55.2% | 77.0% |
+| brand-ac9965a4 | seasonal | fixed | 14-20 | 994 | 52.9% | 66.5% | 81.7% |
+| brand-ac9965a4 | seasonal | fixed | 21-27 | 994 | 28.4% | 80.0% | 90.7% |
+| brand-ac9965a4 | seasonal | fixed | 28 on | 500 | 2.2% | 97.6% | 100.0% |
+| brand-ac9965a4 | seasonal | tapered | 7-13 | 994 | 49.9% | 43.8% | 64.1% |
+| brand-ac9965a4 | seasonal | tapered | 14-20 | 994 | 43.5% | 60.1% | 75.4% |
+| brand-ac9965a4 | seasonal | tapered | 21-27 | 994 | 23.8% | 77.6% | 89.1% |
+| brand-ac9965a4 | seasonal | tapered | 28 on | 500 | 2.0% | 97.6% | 100.0% |
 | brand-cea862c0 | straight_line | fixed | 7-13 | 378 | 53.7% | 77.8% | 69.8% |
 | brand-cea862c0 | straight_line | fixed | 14-20 | 378 | 40.7% | 85.2% | 78.8% |
 | brand-cea862c0 | straight_line | fixed | 21-27 | 378 | 19.3% | 90.7% | 92.6% |
@@ -175,15 +197,23 @@ Flag rates by band rule and how far into the campaign the check is made (all cha
 | brand-cea862c0 | last_year | tapered | 14-20 | 378 | 30.4% | 78.6% | 71.7% |
 | brand-cea862c0 | last_year | tapered | 21-27 | 378 | 16.1% | 88.9% | 89.7% |
 | brand-cea862c0 | last_year | tapered | 28 on | 191 | 2.6% | 97.9% | 100.0% |
+| brand-cea862c0 | seasonal | fixed | 7-13 | 378 | 52.1% | 77.8% | 71.7% |
+| brand-cea862c0 | seasonal | fixed | 14-20 | 378 | 38.9% | 85.2% | 80.7% |
+| brand-cea862c0 | seasonal | fixed | 21-27 | 378 | 19.6% | 90.7% | 92.6% |
+| brand-cea862c0 | seasonal | fixed | 28 on | 191 | 2.6% | 98.4% | 100.0% |
+| brand-cea862c0 | seasonal | tapered | 7-13 | 378 | 30.2% | 59.0% | 52.9% |
+| brand-cea862c0 | seasonal | tapered | 14-20 | 378 | 27.0% | 78.3% | 72.0% |
+| brand-cea862c0 | seasonal | tapered | 21-27 | 378 | 15.6% | 89.2% | 89.7% |
+| brand-cea862c0 | seasonal | tapered | 28 on | 191 | 2.6% | 98.4% | 100.0% |
 
 ## 5. Timing
 
 | what | runs | median | other |
 |---|---|---|---|
-| load sample through the importer (wide CSV -> long rows -> SQLite) | 10 | 166.6 ms | 86,463 rows/s (14401 rows) |
-| GET /api/dashboard (all weeks) | 40 | 71.9 ms | p95 79.8 ms |
-| GET /api/dashboard (one channel, one week) | 40 | 29.2 ms | p95 34.0 ms |
-| GET /api/report.xlsx | 40 | 54.7 ms | p95 63.6 ms |
-| GET /api/ratio-gap | 40 | 14.9 ms | p95 16.1 ms |
+| load sample through the importer (wide CSV -> long rows -> SQLite) | 10 | 170.8 ms | 84,308 rows/s (14401 rows) |
+| GET /api/dashboard (all weeks) | 40 | 69.1 ms | p95 76.4 ms |
+| GET /api/dashboard (one channel, one week) | 40 | 30.3 ms | p95 32.1 ms |
+| GET /api/report.xlsx | 40 | 54.0 ms | p95 60.9 ms |
+| GET /api/ratio-gap | 40 | 15.0 ms | p95 21.8 ms |
 
 Measured with Python 3.12.14 on Darwin arm64; timings vary by machine.
