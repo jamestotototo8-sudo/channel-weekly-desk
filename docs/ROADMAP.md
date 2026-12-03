@@ -33,16 +33,35 @@ endpoints and the dashboard page; measurement program; CI.
 - Import preview (dry run) and an import history panel with undo.
 - Weekly report compared with the week before or the trailing 4-week average.
 
+## Done in session 3 (2026-12-03)
+
+- False pacing alarms split by how far into the campaign the check is made: about 70% of checks
+  in days 7-13 are false alarms on the real sample, under 10% from day 28 on. This replaced an
+  unmeasured README claim that "the weekly view is safer".
+- Second pace band rule (tapered: +-10% x sqrt(campaign days / days elapsed)) next to the fixed
+  +-10%, selectable on the page and in the report. The back-test now also replays each campaign
+  as if it had ended 20% over or under budget, so a band is judged on misses caught as well as on
+  false alarms. Result: tapered cuts early false alarms by about 15 points and catches 10-20
+  points fewer real misses, so fixed stays the default.
+- Every chart has a "Numbers behind the chart" table with the same values.
+- Printable HTML weekly report (`/report/print`), linked next to the CSV and .xlsx downloads.
+
+## Corrected
+
+- *Within-month profile from the same month last year* (old item 1) cannot be built or tested
+  on the committed sample: it covers 26 weeks (July 2023 to January 2024), so there is no "same
+  month last year". The full figshare file has more: the three sampled brands start between March and
+  October 2021, so a longer cut (and a check that it stays small enough to commit) would allow it.
+
 ## Next sessions
 
-1. **Within-month pacing profile**: the back-test shows most false alarms come from spend that
-   ramps up or down inside the month (November especially), not from weekdays. Try a profile
-   from the same month last year where the data has one, and compare it in the same back-test.
-2. **Pace flags by week instead of by day**: measure how many false alarms a weekly check with
-   the same +-10% band raises, against the daily check.
-3. **Per-channel conversions path on real data**: find a public export with platform-reported
+1. **Longer real sample for a seasonal profile**: cut 18 months for one brand from the full
+   figshare file, then try a within-month spend profile from the same month a year earlier and
+   compare it in the same back-test (false alarms and misses caught).
+2. **Per-channel conversions path on real data**: find a public export with platform-reported
    conversions (and its licence) to exercise channel CPA/ROAS beyond the synthetic tests.
-4. **Printable HTML view of the weekly report.**
-5. **Accessibility**: table view toggle for every chart, keyboard filters, dark mode validated
-   against the dark surface.
-6. **Silence the Starlette TestClient deprecation** (httpx -> httpx2) once the pinned versions allow it.
+3. **Accessibility, the rest**: keyboard focus styles on chart filters (clicking a bar or week
+   has no keyboard equivalent besides the selects), dark mode validated against a dark surface.
+4. **Channel-level pace band**: the "Spend vs budget by channel" chart still uses fixed 90/110
+   cut-offs in its explanation; make it follow the selected band.
+5. **Silence the Starlette TestClient deprecation** (httpx -> httpx2) once the pinned versions allow it.

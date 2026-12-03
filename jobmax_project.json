@@ -1,15 +1,26 @@
 {
   "name": "channel-weekly-desk",
   "language": "Python",
-  "tech": ["Python", "FastAPI", "SQLite", "Excel (openpyxl)", "Apache ECharts", "GitHub Actions"],
-  "targets": ["marketing operations", "campaign analytics", "dashboard reporting"],
+  "tech": [
+    "Python",
+    "FastAPI",
+    "SQLite",
+    "Excel (openpyxl)",
+    "Apache ECharts",
+    "GitHub Actions"
+  ],
+  "targets": [
+    "marketing operations",
+    "campaign analytics",
+    "dashboard reporting"
+  ],
   "bullets": [
     "FastAPI dashboard that imports ad exports, reconciles spend and reports budget pacing, CTR and blended CPA/ROAS"
   ],
   "summary": {
-    "what": "A web dashboard for weekly marketing operations: campaign plan with budgets, status rules and an edit log, import of ad-platform exports with preview and undo, spend vs budget pacing by two spread methods, channel and blended metrics, funnel, UTM link builder and a weekly CSV/.xlsx report against the week before or a 4-week average, on real anonymised brand data from figshare.",
+    "what": "A web dashboard for weekly marketing operations: campaign plan with budgets, status rules and an edit log, import of ad-platform exports with preview and undo, spend vs budget pacing with two spread methods and two pace-band rules, channel and blended metrics, funnel, UTM link builder and a weekly report against the week before or a 4-week average as CSV, .xlsx or a printable page, on real anonymised brand data from figshare.",
     "how": "Python modules with one job each (importer, metrics, spread, pacing, backtest, plan, utm, report) over SQLite, served by FastAPI to one plain-JavaScript page with vendored ECharts. Metrics are ratios of sums with a written data requirement; 114 pytest tests with hand-checked values; a measurement script produces every number in the README; GitHub Actions runs both.",
     "hardest": "Being honest about what the data supports: purchases in the dataset are only recorded for each brand, so channel CPA and ROAS had to be withheld with a reason instead of guessed, and the importer had to tell a harmless re-import apart from a restated day that would silently change spend.",
-    "say": "I built a weekly campaign tracker on a public marketing-mix dataset that imports ad exports, reconciles spend to the cent and reports pacing and channel metrics. The key rule is that every metric states the data it needs, so channel ROAS shows as not computable when purchases are only recorded business-wide. Measuring on the real data, averaging daily ratios instead of dividing sums was off by up to 116% for CPM. I also back-tested a weekday-weighted budget spread against the straight line on the real campaigns: it did not cut false pacing alarms on any channel, so the tool recommends the simpler method."
+    "say": "I built a weekly campaign tracker on a public marketing-mix dataset that imports ad exports, reconciles spend to the cent and reports pacing and channel metrics. The key rule is that every metric states the data it needs, so channel ROAS shows as not computable when purchases are only recorded business-wide. Measuring on the real data, averaging daily ratios instead of dividing sums was off by up to 116% for CPM. I also back-tested a weekday-weighted budget spread against the straight line on the real campaigns: it did not cut false pacing alarms on any channel, so the tool recommends the simpler method. The same replay showed about 70% of pace flags in a month's second week are false alarms; a tapered band cut that by 15 points but missed more real overspends, so I kept the fixed band as the default and show the trade-off."
   }
 }
