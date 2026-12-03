@@ -166,23 +166,33 @@ def weekly_spend_vs_budget(conn: sqlite3.Connection, account: str, channel: str 
 
 
 def channel_spend_vs_budget(conn: sqlite3.Connection, account: str, as_of: dt.date | None = None,
-                            method: str = "straight_line") -> list[dict]:
-    """Per channel: total budget of live campaigns, budget expected to date, spend inside campaign dates."""
+                            method: str = "straight_line", band_rule: str = "fixed") -> list[dict]:
+    """Per channel, its live (active or paused) campaigns: budget, budget expected to date, spend
+    inside campaign dates, pace and flag. Completed months are left out, because their spend equals
+    their whole budget and would pull every channel's pace towards 100%.
+
+    The band uses the channel's campaign days added up (elapsed and total), so with one live
+    campaign per channel, which the plan rules enforce for overlapping dates, it is that campaign's band."""
     by_ch: dict[str, dict] = {}
-    for camp in conn.execute("SELECT * FROM campaigns WHERE account = ? AND status != 'cancelled' "
+    for camp in conn.execute("SELECT * FROM campaigns WHERE account = ? AND status IN ('active', 'paused') "
                              "ORDER BY channel", (account,)):
         p = campaign_pacing(conn, dict(camp), as_of, method)
         row = by_ch.setdefault(p["channel"], {"channel": p["channel"], "budget": 0.0, "expected_to_date": 0.0,
-                                              "spend": 0.0, "campaigns": 0})
-        row["budget"] += p["budget"]
-        row["expected_to_date"] += p["expected_to_date"]
-        row["spend"] += p["spend"]
+                                              "spend": 0.0, "campaigns": 0, "days_elapsed": 0, "days_total": 0})
+        for k in ("budget", "expected_to_date", "spend", "days_elapsed", "days_total"):
+            row[k] += p[k]
         row["campaigns"] += 1
     out = []
     for row in by_ch.values():
         for k in ("budget", "expected_to_date", "spend"):
             row[k] = round(row[k], 2)
         row["spend_pct_of_budget"] = round(row["spend"] / row["budget"] * 100, 1)
-        row["pace_pct"] = round(row["spend"] / row["expected_to_date"] * 100, 1) if row["expected_to_date"] else None
+        row["pace_pct"] = row["band_pct"] = None
+        row["flag"] = "not started"
+        if row["expected_to_date"]:
+            row["pace_pct"] = round(row["spend"] / row["expected_to_date"] * 100, 1)
+            row["band_pct"] = round(pace_band(band_rule, row["days_elapsed"], row["days_total"]), 1)
+            row["flag"] = ("over budget" if row["spend"] > row["budget"]
+                           else pace_flag(row["pace_pct"], row["band_pct"]))
         out.append(row)
     return out

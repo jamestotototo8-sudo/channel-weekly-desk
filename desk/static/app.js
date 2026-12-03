@@ -156,15 +156,21 @@ function renderBudget(d) {
   chartTable("chart-budget", "Channel", names, [
     { head: "Budget to date (illustrative)", values: rows.map((r) => money(r.expected_to_date)) },
     { head: "Spend", values: rows.map((r) => money(r.spend)) },
-    { head: "Pace", values: rows.map((r) => (r.pace_pct == null ? null : `${r.pace_pct}%`)), missing: "no budget to date" }]);
+    { head: "Pace", values: rows.map((r) => (r.pace_pct == null ? null : `${r.pace_pct}%`)), missing: "no budget to date" },
+    { head: "Flag", values: rows.map((r) => r.flag) }]);
   chart("chart-budget").off("click");
   chart("chart-budget").on("click", (p) => { state.channel = names[p.dataIndex]; refresh(); });
-  const over = rows.filter((r) => r.pace_pct > 110).map((r) => `${r.channel} (${r.pace_pct}%)`);
-  const under = rows.filter((r) => r.pace_pct != null && r.pace_pct < 90).map((r) => `${r.channel} (${r.pace_pct}%)`);
-  $("explain-budget").textContent = SPREAD_TEXT[state.method] +
+  const flagged = (flag) => rows.filter((r) => r.flag === flag)
+    .map((r) => `${r.channel} (${r.pace_pct}%, band +-${r.band_pct}%)`);
+  const [over, under, overBudget] = [flagged("ahead of plan"), flagged("behind plan"), flagged("over budget")];
+  $("explain-budget").textContent = (rows.length ? "Live (active or paused) campaigns only; completed months " +
+    "would pull every channel towards 100%. " + SPREAD_TEXT[state.method] +
+    `Pace = spend / budget to date; on pace within the ${state.band === "fixed" ? "fixed" : "tapered"} band. ` +
     (over.length ? `Ahead of plan: ${over.join(", ")}. ` : "") +
     (under.length ? `Behind plan: ${under.join(", ")}. ` : "") +
-    `Missing data days count as no spend, so check the campaign table flags. Click a bar to filter by channel.`;
+    (overBudget.length ? `Over the whole budget: ${overBudget.join(", ")}. ` : "") +
+    "Missing data days count as no spend, so check the campaign table flags. Click a bar to filter by channel."
+    : "No live campaigns on this account, so there is no budget to date to compare with.");
 }
 
 const SPREAD_TEXT = {

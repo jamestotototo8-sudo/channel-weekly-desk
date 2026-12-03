@@ -107,10 +107,10 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
 
     @app.get("/api/dashboard")
     def dashboard(account: str, channel: str | None = None, week: str | None = None,
-                  method: str = "straight_line"):
+                  method: str = "straight_line", band: str = "fixed"):
         if channel and channel not in PAID_CHANNELS:
             raise HTTPException(400, f"unknown channel '{channel}'")
-        check_method(method)
+        check_method(method, band)
         with lock:
             acc = account_or_404(account)
             cw = analytics.channel_week_table(conn, account, channel)
@@ -125,7 +125,7 @@ def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> 
                 "blended_by_week": analytics.blended_by_week(conn, account),
                 "blended_total": analytics.blended_total(conn, account, week),
                 "weekly_budget": pacing.weekly_spend_vs_budget(conn, account, channel, method),
-                "channel_budget": pacing.channel_spend_vs_budget(conn, account, method=method),
+                "channel_budget": pacing.channel_spend_vs_budget(conn, account, method=method, band_rule=band),
                 "funnel": funnel.funnel(conn, account, week, channel),
                 "withheld": analytics.withheld_share(cw),
             }

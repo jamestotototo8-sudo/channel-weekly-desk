@@ -173,6 +173,13 @@ a 14-day campaign spending 60 a day in week 1 and 140 a day in week 2 (1,400 in 
 days 7 to 11 (day 7: 420 / 1,400 = 30% spent against 7/14 = 50% expected, pace 60%) and on pace
 from day 12 (1,120 / 1,400 = 80% against 12/14 = 85.7%, pace 93.3%): 5 of 7 checks in days 7-13.
 
+**By channel** (the "Spend vs budget by channel" chart): only live campaigns, active or paused.
+A completed month spent its whole (illustrative) budget, so adding two years of them would put
+every channel near 100% and hide the month that is still running. The flag uses the band chosen on
+the page. Example (`tests/test_pacing.py`): the March campaign above on day 10 is at 120%; the
+fixed band says ahead (over 110%), and so does the tapered band, 10 x sqrt(31 / 10) = +-17.6%.
+On day 5 the same 120% is inside the tapered band of +-24.9%.
+
 **Weekly budget**: each campaign gives each ISO week the part of its budget expected for the
 campaign days in that week. With the straight line that is budget x (campaign days in the week /
 campaign days). 1 March 2024 is a Friday, so week 2024-W09 gets 3 days = 300 and is marked

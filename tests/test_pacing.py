@@ -78,5 +78,15 @@ def test_unplanned_spend_is_flagged(conn):
 
 def test_channel_rollup(march):
     conn, _ = march
+    # a completed February campaign on the same channel is left out: only the live March one counts
+    plan.create_campaign(conn, account="acme", name="Feb TikTok", channel="tiktok", budget=2900,
+                         start_date="2024-02-01", end_date="2024-02-29", owner="A", status="completed")
     (row,) = pacing.channel_spend_vs_budget(conn, "acme")
-    assert (row["budget"], row["spend"], row["pace_pct"]) == (3100.0, 1200.0, 120.0)
+    assert (row["budget"], row["spend"], row["pace_pct"], row["campaigns"]) == (3100.0, 1200.0, 120.0, 1)
+    assert (row["band_pct"], row["flag"]) == (10.0, "ahead of plan")
+    # tapered band on day 10 of 31: 10 x sqrt(31 / 10) = 17.6; 120 > 117.6, still ahead
+    (row,) = pacing.channel_spend_vs_budget(conn, "acme", band_rule="tapered")
+    assert (row["band_pct"], row["flag"]) == (17.6, "ahead of plan")
+    # on day 5 the same 120% is inside the tapered band, 10 x sqrt(31 / 5) = 24.9
+    (row,) = pacing.channel_spend_vs_budget(conn, "acme", as_of=dt.date(2024, 3, 5), band_rule="tapered")
+    assert (row["pace_pct"], row["band_pct"], row["flag"]) == (120.0, 24.9, "on pace")

@@ -170,6 +170,14 @@ def test_band_rule_changes_flags_not_pace(client):
     assert r.status_code == 400 and r.json()["error"].startswith("band rule must be one of")
     rep = client.get("/api/report.csv", params=dict(base, band="tapered")).text
     assert "pace band: tapered" in rep.splitlines()[0]
+    # the channel chart follows the band too, and covers only the live (January 2024) campaigns
+    ch_fixed = client.get("/api/dashboard", params=base).json()["channel_budget"]
+    ch_tapered = client.get("/api/dashboard", params=dict(base, band="tapered")).json()["channel_budget"]
+    assert {r["campaigns"] for r in ch_fixed} == {1}
+    assert [r["pace_pct"] for r in ch_fixed] == [r["pace_pct"] for r in ch_tapered]
+    # day 7 of 31: tapered band 10 x sqrt(31 / 7) = 21.0
+    assert {r["band_pct"] for r in ch_fixed} == {10.0} and {r["band_pct"] for r in ch_tapered} == {21.0}
+    assert client.get("/api/dashboard", params=dict(base, band="loose")).status_code == 400
 
 
 def test_pacing_methods_backtest_endpoint(client):
