@@ -1,0 +1,240 @@
+"""FastAPI app: JSON endpoints for the dashboard page, upload, plan, UTM and report downloads."""
+from __future__ import annotations
+
+import json
+import threading
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import analytics, db, funnel, importer, metrics, pacing, plan, report, sample, utm
+from .conjura import PAID_CHANNELS
+
+STATIC = Path(__file__).parent / "static"
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+class CampaignIn(BaseModel):
+    account: str
+    name: str
+    channel: str
+    budget: float
+    start_date: str
+    end_date: str
+    owner: str
+    status: str = "draft"
+    utm_campaign: str | None = None
+    note: str = ""
+
+
+class StatusIn(BaseModel):
+    status: str
+
+
+class UtmIn(BaseModel):
+    account: str
+    base_url: str
+    utm_campaign: str
+    source: str | None = None
+    medium: str | None = None
+    content: str | None = None
+    term: str | None = None
+
+
+class UtmCheckIn(BaseModel):
+    account: str
+    url: str
+
+
+def create_app(db_path: str | Path = "desk.sqlite3", load_demo: bool = True) -> FastAPI:
+    app = FastAPI(title="channel-weekly-desk")
+    conn = db.connect(db_path)
+    lock = threading.Lock()  # one SQLite connection shared by the worker threads
+    if load_demo and not db.accounts(conn):
+        sample.load_demo(conn)
+    app.state.conn = conn
+
+    def account_or_404(key: str) -> dict:
+        row = conn.execute("SELECT * FROM accounts WHERE key = ?", (key,)).fetchone()
+        if row is None:
+            raise HTTPException(404, f"unknown account '{key}'")
+        return dict(row)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException):
+        return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/api/accounts")
+    def accounts():
+        with lock:
+            return db.accounts(conn)
+
+    @app.get("/api/definitions")
+    def definitions():
+        return {
+            "channels": PAID_CHANNELS,
+            "statuses": plan.STATUSES,
+            "transitions": {k: sorted(v) for k, v in plan.TRANSITIONS.items()},
+            "metrics": {k: {"label": a, "formula": b, "needs": c} for k, (a, b, c) in metrics.DEFINITIONS.items()},
+            "date_formats": list(importer.DATE_FORMATS),
+        }
+
+    @app.get("/api/dashboard")
+    def dashboard(account: str, channel: str | None = None, week: str | None = None):
+        if channel and channel not in PAID_CHANNELS:
+            raise HTTPException(400, f"unknown channel '{channel}'")
+        with lock:
+            acc = account_or_404(account)
+            cw = analytics.channel_week_table(conn, account, channel)
+            weeks = sorted({r["week"] for r in cw})
+            if week and week not in weeks:
+                raise HTTPException(400, f"no data for week '{week}'")
+            return {
+                "account": acc,
+                "weeks": weeks,
+                "channel_week": cw,
+                "channel_table": analytics.channel_table(conn, account, week),
+                "blended_by_week": analytics.blended_by_week(conn, account),
+                "blended_total": analytics.blended_total(conn, account, week),
+                "weekly_budget": pacing.weekly_spend_vs_budget(conn, account, channel),
+                "channel_budget": pacing.channel_spend_vs_budget(conn, account),
+                "funnel": funnel.funnel(conn, account, week, channel),
+                "withheld": analytics.withheld_share(cw),
+            }
+
+    @app.get("/api/ratio-gap")
+    def ratio_gap(account: str):
+        with lock:
+            account_or_404(account)
+            return analytics.ratio_gap(conn, account)
+
+    # ------------------------------------------------------------ plan
+    @app.get("/api/campaigns")
+    def campaigns(account: str):
+        with lock:
+            account_or_404(account)
+            return [pacing.campaign_pacing(conn, c) for c in plan.list_campaigns(conn, account)]
+
+    @app.post("/api/campaigns", status_code=201)
+    def create_campaign(body: CampaignIn):
+        with lock:
+            try:
+                cid = plan.create_campaign(conn, **body.model_dump())
+            except plan.PlanError as exc:
+                raise HTTPException(422, str(exc)) from None
+            return plan.get_campaign(conn, cid)
+
+    @app.post("/api/campaigns/{campaign_id}/status")
+    def set_status(campaign_id: int, body: StatusIn):
+        with lock:
+            try:
+                return plan.change_status(conn, campaign_id, body.status)
+            except plan.PlanError as exc:
+                code = 404 if str(exc).startswith("no campaign") else 422
+                raise HTTPException(code, str(exc)) from None
+
+    # ------------------------------------------------------------ import
+    @app.post("/api/import")
+    async def upload(file: UploadFile = File(...), kind: str = Form("channel"), account: str = Form(...),
+                     channel: str = Form(""), currency: str = Form(""), date_format: str = Form("auto"),
+                     mapping: str = Form("")):
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "file is larger than 5 MB; split it by month")
+        if not data:
+            raise HTTPException(400, "the file is empty")
+        try:
+            mapping_dict = json.loads(mapping) if mapping.strip() else None
+            if mapping_dict is not None and not isinstance(mapping_dict, dict):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(400, 'mapping must be JSON like {"spend": "Cost"}') from None
+        with lock:
+            account_or_404(account)
+            try:
+                res = importer.import_file(conn, file.filename or "upload.csv", data, kind, account=account,
+                                           channel=channel or None, currency=currency or None,
+                                           mapping=mapping_dict, date_format=date_format)
+            except importer.ImportError_ as exc:
+                raise HTTPException(400, str(exc)) from None
+            return res.as_dict()
+
+    @app.get("/api/imports")
+    def imports():
+        with lock:
+            return importer.list_imports(conn)
+
+    @app.get("/api/imports/{import_id}/rejected.csv")
+    def rejected(import_id: int):
+        with lock:
+            text = importer.rejected_csv(conn, import_id)
+        if text is None:
+            raise HTTPException(404, f"no import with id {import_id}")
+        return Response(text, media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="import-{import_id}-rejected.csv"'})
+
+    @app.delete("/api/imports/{import_id}")
+    def delete_import(import_id: int):
+        with lock:
+            if importer.rejected_csv(conn, import_id) is None:
+                raise HTTPException(404, f"no import with id {import_id}")
+            return {"removed_rows": importer.delete_import(conn, import_id)}
+
+    # ------------------------------------------------------------ UTM
+    def known(account: str) -> set[str]:
+        return {c["utm_campaign"] for c in plan.list_campaigns(conn, account) if c["status"] != "cancelled"}
+
+    @app.post("/api/utm/build")
+    def utm_build(body: UtmIn):
+        with lock:
+            account_or_404(body.account)
+            camp = conn.execute("SELECT channel FROM campaigns WHERE account = ? AND utm_campaign = ?",
+                                (body.account, body.utm_campaign)).fetchone()
+            return utm.build_link(body.base_url, body.utm_campaign, camp["channel"] if camp else None,
+                                  source=body.source, medium=body.medium, content=body.content, term=body.term,
+                                  known_campaigns=known(body.account))
+
+    @app.post("/api/utm/check")
+    def utm_check(body: UtmCheckIn):
+        with lock:
+            account_or_404(body.account)
+            return utm.check_link(body.url, known(body.account))
+
+    # ------------------------------------------------------------ report
+    def build_report(account: str, week: str | None) -> dict:
+        account_or_404(account)
+        try:
+            return report.weekly_report(conn, account, week)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @app.get("/api/report")
+    def weekly(account: str, week: str | None = None):
+        with lock:
+            return build_report(account, week)
+
+    @app.get("/api/report.csv")
+    def weekly_csv(account: str, week: str | None = None):
+        with lock:
+            r = build_report(account, week)
+        return Response(report.to_csv(r), media_type="text/csv", headers={
+            "Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.csv"'})
+
+    @app.get("/api/report.xlsx")
+    def weekly_xlsx(account: str, week: str | None = None):
+        with lock:
+            r = build_report(account, week)
+        return Response(report.to_xlsx(r),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="weekly-{account}-{r["week"]}.xlsx"'})
+
+    if STATIC.exists():
+        app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    return app
